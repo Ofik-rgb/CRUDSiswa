@@ -77,15 +77,24 @@ const NavbarGuru = () => {
                     </div>
                 </div>
 
-                {/* Profil & Logout */}
+                {/* --- PROFIL & LOGOUT --- */}
                 <div className="flex items-center gap-4 border-l border-blue-800 pl-4">
-                    <div className="hidden lg:flex flex-col items-end mr-2">
-                        <span className="text-xs text-blue-300 font-bold uppercase tracking-widest">Pendidik</span>
-                        <span className="text-sm font-bold">{authUser?.name}</span>
-                    </div>
-                    <button onClick={logout} className="p-2.5 rounded-xl bg-red-950/50 text-red-300 hover:bg-red-900 hover:text-white transition">
+                    
+                    {/* Tombol Profil (Bisa Diklik & Desain Mirip Admin) */}
+                    <Link to="/guru/profil" className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition group">
+                        <div className="bg-blue-200 text-blue-900 font-bold rounded-full w-9 h-9 flex items-center justify-center uppercase group-hover:bg-white transition-colors">
+                            {authUser?.name?.substring(0, 2) || 'GR'}
+                        </div>
+                        <div className="hidden lg:flex flex-col items-start mr-2">
+                            <span className="text-[10px] text-blue-300 font-bold uppercase tracking-widest leading-none mb-1">Pendidik</span>
+                            <span className="text-sm font-bold text-white leading-none">{authUser?.name || 'Guru'}</span>
+                        </div>
+                    </Link>
+
+                    <button onClick={logout} className="p-2.5 rounded-xl bg-red-950/50 text-red-300 hover:bg-red-900 hover:text-white transition" title="Keluar">
                         <LogOut size={18} />
                     </button>
+                    
                     <button onClick={() => setIsOpen(!isOpen)} className="md:hidden p-2 text-blue-200">
                         {isOpen ? <X size={24} /> : <Menu size={24} />}
                     </button>

@@ -1,5 +1,8 @@
-import React, { useState, useRef, useEffect } from 'react'; // Tambahkan useEffect
-import { ArrowLeft, Camera, Save, ShieldCheck, User, Phone, Calendar, Lock } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { 
+    ArrowLeft, Camera, Save, ShieldCheck, User, Phone, 
+    Calendar, Lock, Trash2 
+} from 'lucide-react';
 import { Link } from 'react-router-dom';
 import useStore from '../../store/useStore';
 import axios from 'axios';
@@ -21,7 +24,7 @@ const ProfilAdmin = () => {
         password: '', 
     });
 
-    // --- KUNCI PERBAIKAN: SINKRONISASI ULANG SAAT COMPONENT DIMUAT ---
+    // --- SINKRONISASI DATA SAAT COMPONENT DIMUAT ---
     useEffect(() => {
         if (authUser) {
             setFormData({
@@ -36,6 +39,7 @@ const ProfilAdmin = () => {
         }
     }, [authUser]);
 
+    // --- FUNGSI FOTO ---
     const handleFotoClick = () => {
         fileInputRef.current.click();
     };
@@ -51,6 +55,12 @@ const ProfilAdmin = () => {
         }
     };
 
+    // Fungsi Baru: Menghapus foto dari preview
+    const handleHapusFoto = () => {
+        setFotoPreview(null);
+    };
+
+    // --- FUNGSI SIMPAN ---
     const handleSave = async (e) => {
         e.preventDefault();
         setIsLoading(true);
@@ -66,20 +76,17 @@ const ProfilAdmin = () => {
             const payloadToSend = {
                 ...formData,
                 tanggal_lahir: finalTanggalLahir,
-                foto: fotoPreview 
+                foto: fotoPreview // Akan mengirim null jika foto dihapus
             };
             
             await axios.put(`http://localhost:5000/api/users/profile/${authUser.id}`, payloadToSend, {
                 headers: { Authorization: `Bearer ${token}` }
             });
             
-            // Buat object baru untuk update state tanpa password
             const updatedUserForState = { ...authUser, ...payloadToSend };
             delete updatedUserForState.password; 
             
-            // Update State Global & LocalStorage melalui Store
             setAuthUser(updatedUserForState); 
-
             alert('Profil berhasil diperbarui!');
             setFormData(prev => ({ ...prev, password: '' }));
 
@@ -104,7 +111,7 @@ const ProfilAdmin = () => {
             <div className="bg-white rounded-3xl shadow-lg border border-gray-100 overflow-hidden">
                 <div className="flex flex-col md:flex-row">
                     
-                    {/* KOLOM KIRI */}
+                    {/* KOLOM KIRI (FOTO PROFIL) */}
                     <div className="w-full md:w-1/3 bg-gray-50/50 p-8 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-gray-100">
                         <div className="relative group cursor-pointer" onClick={handleFotoClick}>
                             {fotoPreview ? (
@@ -121,6 +128,16 @@ const ProfilAdmin = () => {
                             <input type="file" accept="image/*" className="hidden" ref={fileInputRef} onChange={handleFotoChange} />
                         </div>
 
+                        {/* TOMBOL HAPUS FOTO */}
+                        {fotoPreview && (
+                            <button 
+                                onClick={handleHapusFoto} 
+                                className="mt-4 px-4 py-2 bg-red-50 text-red-600 text-sm font-bold rounded-xl hover:bg-red-600 hover:text-white transition-colors flex items-center gap-2 border border-red-100"
+                            >
+                                <Trash2 size={16} /> Hapus Foto
+                            </button>
+                        )}
+
                         <div className="mt-6 text-center">
                             <h3 className="font-bold text-lg text-gray-900">{authUser?.name}</h3>
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-yellow-100 text-yellow-800 rounded-full text-xs font-bold mt-2 uppercase tracking-wider border border-yellow-200">
@@ -129,7 +146,7 @@ const ProfilAdmin = () => {
                         </div>
                     </div>
 
-                    {/* KOLOM KANAN */}
+                    {/* KOLOM KANAN (FORM DATA) */}
                     <div className="w-full md:w-2/3 p-8">
                         <h2 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2">
                             <User size={20} className="text-blue-600" /> Data Pribadi & Kredensial

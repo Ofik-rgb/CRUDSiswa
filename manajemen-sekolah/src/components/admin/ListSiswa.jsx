@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Users, Plus, Edit, Trash2, X, Save, RefreshCw, GraduationCap, Search } from 'lucide-react';
+import { Users, Plus, Edit, Trash2, X, Save, RefreshCw, GraduationCap, Search, ArrowUpRight } from 'lucide-react';
 import axios from 'axios';
+import { Link } from 'react-router-dom'; // <-- Jangan lupa import Link ini
 
 const KelolaSiswa = () => {
     // --- STATE ---
     const [siswaList, setSiswaList] = useState([]);
-    const [kelasList, setKelasList] = useState([]); // Untuk Dropdown
+    const [kelasList, setKelasList] = useState([]); 
     const [isLoading, setIsLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
 
@@ -19,7 +20,7 @@ const KelolaSiswa = () => {
         jenis_kelamin: "Laki-laki",
         id_kelas: "",
         status_siswa: "Aktif",
-        password: "" // Hanya untuk tambah baru
+        password: "" // Wajib saat tambah, opsional saat edit
     });
 
     // --- FUNGSI TARIK DATA ---
@@ -29,13 +30,11 @@ const KelolaSiswa = () => {
             const token = localStorage.getItem('token');
             const headers = { Authorization: `Bearer ${token}` };
 
-            // Tarik data Users dan Kelas sekaligus
             const [resUsers, resKelas] = await Promise.all([
                 axios.get('http://localhost:5000/api/users', { headers }),
                 axios.get('http://localhost:5000/api/kelas', { headers })
             ]);
 
-            // Filter hanya user dengan role 'siswa'
             setSiswaList(resUsers.data.filter(u => u.role === 'siswa'));
             setKelasList(resKelas.data);
         } catch (error) {
@@ -63,7 +62,7 @@ const KelolaSiswa = () => {
             jenis_kelamin: siswa.jenis_kelamin || "Laki-laki",
             id_kelas: siswa.id_kelas || "",
             status_siswa: siswa.status_siswa || "Aktif",
-            password: ""
+            password: "" // Dikosongkan agar password lama tidak tertimpa
         });
         setIsModalOpen(true);
     };
@@ -78,7 +77,7 @@ const KelolaSiswa = () => {
             const headers = { Authorization: `Bearer ${token}` };
 
             if (isEditMode) {
-                // Proses Edit Pindah Kelas
+                // Proses Edit Pindah Kelas & Reset Password
                 await axios.put(`http://localhost:5000/api/users/${formData.id}`, formData, { headers });
                 alert("Data siswa berhasil diperbarui!");
             } else {
@@ -107,7 +106,6 @@ const KelolaSiswa = () => {
         }
     };
 
-    // Filter Pencarian
     const filteredSiswa = siswaList.filter(s => 
         s.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
         (s.nisn && s.nisn.includes(searchTerm))
@@ -117,15 +115,23 @@ const KelolaSiswa = () => {
         <div className="max-w-[90rem] mx-auto p-6 mt-4 animate-fade-in-up">
             
             {/* Header */}
-            <div className="mb-8 flex flex-col md:flex-row justify-between md:items-end gap-4">
+            <div className="mb-8 flex flex-col xl:flex-row justify-between xl:items-end gap-6">
                 <div>
                     <h1 className="text-3xl font-extrabold text-gray-900">Manajemen Data Siswa</h1>
-                    <p className="text-gray-500 mt-1">Kelola biodata dan penempatan kelas siswa.</p>
+                    <p className="text-gray-500 mt-1">Kelola biodata, penempatan kelas, dan password siswa.</p>
                 </div>
-                <div className="flex gap-2">
-                    <button onClick={fetchData} className="px-4 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-bold hover:bg-gray-200 transition">
+                
+                {/* --- AREA TOMBOL --- */}
+                <div className="flex flex-wrap items-center gap-3">
+                    <button onClick={fetchData} className="px-4 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-bold hover:bg-gray-200 transition" title="Refresh Data">
                         <RefreshCw size={18} className={isLoading ? "animate-spin" : ""} />
                     </button>
+                    
+                    {/* TOMBOL BARU: Kenaikan Kelas */}
+                    <Link to="/admin/kenaikan-kelas" className="flex items-center gap-2 px-5 py-2.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl font-bold hover:bg-indigo-600 hover:text-white transition shadow-sm">
+                        <ArrowUpRight size={20} /> Kenaikan Kelas
+                    </Link>
+
                     <button onClick={openAddModal} className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-900 transition shadow-md">
                         <Plus size={20} /> Daftarkan Siswa
                     </button>
@@ -169,7 +175,6 @@ const KelolaSiswa = () => {
                                         <td className="px-6 py-4 font-mono text-gray-600">{siswa.nisn || '-'}</td>
                                         <td className="px-6 py-4 text-gray-700">{siswa.jenis_kelamin === 'Laki-laki' ? 'L' : 'P'}</td>
                                         
-                                        {/* TAMPILAN KELAS */}
                                         <td className="px-6 py-4">
                                             {siswa.nama_kelas ? (
                                                 <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-700 rounded-lg text-sm font-bold border border-blue-100">
@@ -197,7 +202,7 @@ const KelolaSiswa = () => {
                 </div>
             </div>
 
-            {/* --- MODAL FORM SISWA (TAMBAH & EDIT) --- */}
+            {/* --- MODAL FORM SISWA --- */}
             {isModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-sm animate-fade-in">
                     <div className="bg-white rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl">
@@ -230,8 +235,6 @@ const KelolaSiswa = () => {
                                             <option value="Perempuan">Perempuan</option>
                                         </select>
                                     </div>
-                                    
-                                    {/* DROPDOWN KELAS OTOMATIS */}
                                     <div>
                                         <label className="block text-sm font-bold text-blue-700 mb-2 flex items-center gap-2"><GraduationCap size={16}/> Penempatan Kelas</label>
                                         <select className="w-full px-4 py-2.5 border border-blue-300 bg-blue-50 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-bold text-blue-800"
@@ -244,10 +247,18 @@ const KelolaSiswa = () => {
                                     </div>
                                 </div>
 
-                                {!isEditMode && (
+                                {/* AREA PASSWORD UPDATE */}
+                                {!isEditMode ? (
                                     <div>
                                         <label className="block text-sm font-bold text-gray-700 mb-2">Password Login</label>
                                         <input type="password" required className="w-full px-4 py-2.5 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
+                                            value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} />
+                                    </div>
+                                ) : (
+                                    <div className="bg-amber-50 p-4 rounded-xl border border-amber-100">
+                                        <label className="block text-sm font-bold text-amber-800 mb-1">Reset Password</label>
+                                        <p className="text-xs text-amber-600 mb-3">Isi hanya jika Anda ingin mengatur ulang password siswa ini. Kosongkan jika tidak.</p>
+                                        <input type="text" placeholder="Ketik password baru untuk siswa..." className="w-full px-4 py-2.5 border border-amber-200 rounded-xl outline-none focus:ring-2 focus:ring-amber-500"
                                             value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} />
                                     </div>
                                 )}

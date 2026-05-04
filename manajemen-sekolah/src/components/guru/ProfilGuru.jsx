@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { 
     ArrowLeft, Camera, Save, BookOpen, User, Phone, 
-    Calendar, Lock, Briefcase, MapPin, GraduationCap, AlertCircle 
+    Calendar, Lock, Briefcase, MapPin, GraduationCap, Trash2
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import useStore from '../../store/useStore';
@@ -18,7 +18,7 @@ const ProfilGuru = () => {
     // State untuk mengatur Tab yang aktif ('akun' atau 'akademik')
     const [activeTab, setActiveTab] = useState('akun');
     
-    // State form diperluas dengan data akademik & darurat
+    // State form (Sudah mencakup semua field)
     const [formData, setFormData] = useState({
         name: authUser?.name || '',
         username: authUser?.username || '',
@@ -26,7 +26,6 @@ const ProfilGuru = () => {
         jenis_kelamin: authUser?.jenis_kelamin || 'Laki-laki',
         tanggal_lahir: authUser?.tanggal_lahir || '',
         password: '', 
-        // Data Tambahan Akademik
         nuptk: authUser?.nuptk || '',
         nip: authUser?.nip || '',
         pendidikan: authUser?.pendidikan || 'S1 Pendidikan',
@@ -55,6 +54,7 @@ const ProfilGuru = () => {
         }
     }, [authUser]);
 
+    // --- FUNGSI FOTO ---
     const handleFotoClick = () => fileInputRef.current.click();
 
     const handleFotoChange = (e) => {
@@ -66,6 +66,11 @@ const ProfilGuru = () => {
         }
     };
 
+    const handleHapusFoto = () => {
+       setFotoPreview(null); // Menghapus dari tampilan dan menyiapkan null untuk disave
+    };
+
+    // --- FUNGSI SIMPAN ---
     const handleSave = async (e) => {
         e.preventDefault();
         setIsLoading(true);
@@ -80,7 +85,7 @@ const ProfilGuru = () => {
             const payloadToSend = {
                 ...formData,
                 tanggal_lahir: finalTanggalLahir,
-                foto: fotoPreview 
+                foto: fotoPreview // Jika foto dihapus, ini akan bernilai null
             };
             
             await axios.put(`http://localhost:5000/api/users/profile/${authUser.id}`, payloadToSend, {
@@ -104,6 +109,8 @@ const ProfilGuru = () => {
 
     return (
         <div className="max-w-6xl mx-auto p-6 mt-4 animate-fade-in-up">
+            
+            {/* Header */}
             <div className="mb-8">
                 <Link to="/guru/dashboard" className="text-blue-600 hover:text-blue-800 flex items-center gap-2 mb-2 font-medium transition-colors w-fit">
                     <ArrowLeft size={18} /> Kembali ke Dashboard
@@ -115,8 +122,10 @@ const ProfilGuru = () => {
             <div className="bg-white rounded-3xl shadow-lg border border-gray-100 overflow-hidden">
                 <div className="flex flex-col md:flex-row">
                     
-                    {/* KOLOM KIRI (FOTO & IDENTITAS STATIS) */}
+                    {/* --- KOLOM KIRI (FOTO & IDENTITAS STATIS) --- */}
                     <div className="w-full md:w-1/3 bg-gray-50/50 p-8 flex flex-col items-center justify-start border-b md:border-b-0 md:border-r border-gray-100">
+                        
+                        {/* Area Klik Foto */}
                         <div className="relative group cursor-pointer mt-4" onClick={handleFotoClick}>
                             {fotoPreview ? (
                                 <img src={fotoPreview} alt="Profil" className="w-40 h-40 rounded-full object-cover shadow-md border-4 border-white bg-white" />
@@ -125,6 +134,8 @@ const ProfilGuru = () => {
                                     {authUser?.name?.substring(0, 2).toUpperCase() || 'GR'}
                                 </div>
                             )}
+                            
+                            {/* Overlay Hitam saat di hover */}
                             <div className="absolute inset-0 bg-black/40 rounded-full flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                                 <Camera size={32} className="text-white mb-1" />
                                 <span className="text-white text-xs font-semibold">Ubah Foto</span>
@@ -132,6 +143,17 @@ const ProfilGuru = () => {
                             <input type="file" accept="image/*" className="hidden" ref={fileInputRef} onChange={handleFotoChange} />
                         </div>
 
+                        {/* TOMBOL HAPUS FOTO */}
+                        {fotoPreview && (
+                            <button 
+                                onClick={handleHapusFoto} 
+                                className="mt-4 px-4 py-2 bg-red-50 text-red-600 text-sm font-bold rounded-xl hover:bg-red-600 hover:text-white transition-colors flex items-center gap-2 border border-red-100"
+                            >
+                                <Trash2 size={16} /> Hapus Foto
+                            </button>
+                        )}
+
+                        {/* Ringkasan Profil */}
                         <div className="mt-6 text-center w-full">
                             <h3 className="font-bold text-xl text-gray-900">{formData.name || 'Nama Belum Diisi'}</h3>
                             <p className="text-sm text-gray-500 font-mono mt-1">{formData.nuptk || 'NUPTK: -'}</p>
@@ -141,7 +163,7 @@ const ProfilGuru = () => {
                         </div>
                     </div>
 
-                    {/* KOLOM KANAN (FORM DENGAN TAB) */}
+                    {/* --- KOLOM KANAN (FORM DENGAN TAB) --- */}
                     <div className="w-full md:w-2/3 flex flex-col">
                         
                         {/* NAVIGASI TAB */}
@@ -254,8 +276,6 @@ const ProfilGuru = () => {
                                                 value={formData.alamat} onChange={(e) => setFormData({...formData, alamat: e.target.value})}></textarea>
                                         </div>
                                     </div>
-                                    
-                                    
                                 </div>
                             )}
 

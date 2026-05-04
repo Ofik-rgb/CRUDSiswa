@@ -56,16 +56,16 @@ const verifyToken = (req, res, next) => {
 // 1. API AUTENTIKASI (LOGIN HIBRIDA)
 // ==========================================
 app.post('/api/login', (req, res) => {
-  const { identifier, password } = req.body; 
+  const { identifier, password } = req.body;
 
   const sql = "SELECT * FROM users WHERE (username = ? OR nisn = ? OR nip = ?) AND password = ? LIMIT 1";
-  
+
   db.query(sql, [identifier, identifier, identifier, password], (err, result) => {
     if (err) return res.status(500).json({ error: err.message });
 
     if (result.length > 0) {
       const row = result[0];
-      
+
       // --- LENGKAPI MAPPING DI SINI ---
       const user = {
         id: row.id,
@@ -74,13 +74,15 @@ app.post('/api/login', (req, res) => {
         role: row.role,
         foto: row.foto,
         id_kelas: row.id_kelas,
+        nisn: row.nisn,
+        alamat: row.alamat,
         // Tambahkan ini agar tidak reset saat login ulang:
-        no_wa: row.no_wa, 
+        no_wa: row.no_wa,
         jenis_kelamin: row.jenis_kelamin,
         tanggal_lahir: row.tanggal_lahir
       };
 
-      console.log("LOGIN BERHASIL UNTUK:", user.name); 
+      console.log("LOGIN BERHASIL UNTUK:", user.name);
 
       const token = jwt.sign({ id: user.id, role: user.role }, SECRET_KEY, { expiresIn: '8h' });
       res.json({ message: "Login Berhasil", token, user });
@@ -92,15 +94,15 @@ app.post('/api/login', (req, res) => {
 // RUTE UNTUK MENGHAPUS PENGGUNA BERDASARKAN ID
 app.delete('/api/users/:id', async (req, res) => {
   const { id } = req.params;
-  
+
   const query = "DELETE FROM users WHERE id = ?";
-  
+
   db.query(query, [id], (err, result) => {
     if (err) {
       console.error(err);
       return res.status(500).json({ message: "Gagal menghapus data dari database." });
     }
-    
+
     if (result.affectedRows === 0) {
       return res.status(404).json({ message: "Data tidak ditemukan." });
     }
@@ -148,7 +150,7 @@ app.get('/api/users', verifyToken, (req, res) => {
     LEFT JOIN kelas k ON u.id_kelas = k.id
     ORDER BY u.role ASC, u.name ASC
   `;
-  
+
   db.query(sql, (err, result) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json(result);
@@ -161,7 +163,7 @@ app.post('/api/users', verifyToken, (req, res) => {
 
   // Perhatikan: kita sekarang menerima id_kelas, bukan kelas string
   const { name, username, password, role, nisn, nip, id_kelas, mata_pelajaran, jenis_kelamin } = req.body;
-  
+
   const valKelasId = (role === 'siswa' && id_kelas) ? id_kelas : null;
   const valNisn = role === 'siswa' ? nisn : null;
   const valNip = role === 'guru' ? nip : null;
@@ -170,7 +172,7 @@ app.post('/api/users', verifyToken, (req, res) => {
 
   // Query insert sekarang memasukkan data ke kolom id_kelas
   const sql = "INSERT INTO users (name, username, password, role, nisn, nip, id_kelas, mata_pelajaran, jenis_kelamin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-  
+
   db.query(sql, [name, valUsername, password, role, valNisn, valNip, valKelasId, valMapel, jenis_kelamin], (err, result) => {
     if (err) {
       if (err.code === 'ER_DUP_ENTRY') return res.status(400).json({ message: "Gagal! Data Unik (Username/NISN/NIP) sudah terdaftar." });
@@ -180,16 +182,57 @@ app.post('/api/users', verifyToken, (req, res) => {
   });
 });
 
-// C. Update User / Pindah Kelas Siswa (BARU)
+// C. Update User / Profil / Pindah Kelas
 app.put('/api/users/:id', verifyToken, (req, res) => {
-  if (req.user.role !== 'admin') return res.status(403).json({ message: "Akses Ditolak!" });
-  
-  const { id } = req.params;
-  const { name, nisn, id_kelas, jenis_kelamin, status_siswa } = req.body;
+  const idTarget = req.params.id;
+  const userLoggedIn = req.user; // Data dari token (id, role)
 
-  const sql = "UPDATE users SET name=?, nisn=?, id_kelas=?, jenis_kelamin=?, status_siswa=? WHERE id=?";
-  db.query(sql, [name, nisn, id_kelas || null, jenis_kelamin, status_siswa, id], (err, result) => {
-    if (err) return res.status(500).json({ error: err.message });
+  // IZIN: Admin boleh ubah siapa saja, User biasa HANYA boleh ubah dirinya sendiri
+  if (userLoggedIn.role !== 'admin' && userLoggedIn.id !== parseInt(idTarget)) {
+    return res.status(403).json({ message: "Akses Ditolak! Anda tidak punya izin mengubah data ini." });
+  }
+
+  const { name, username, password, role, nisn, nip, id_kelas, mata_pelajaran, jenis_kelamin, status_siswa, no_wa, alamat } = req.body;
+
+  let sql = "";
+  let params = [];
+
+  // ---------------------------------------------------------
+  // LOGIKA 1: JIKA ADMIN YANG MENGUBAH (Manajemen Data)
+  // ---------------------------------------------------------
+  if (userLoggedIn.role === 'admin') {
+    // Logika khusus Siswa: Username disamakan dengan NISN
+    const finalUsername = (role === 'siswa') ? nisn : username;
+
+    if (password && password.trim() !== "") {
+      sql = `UPDATE users SET name=?, username=?, password=?, role=?, nisn=?, nip=?, 
+             id_kelas=?, mata_pelajaran=?, jenis_kelamin=?, status_siswa=?, no_wa=?, alamat=? WHERE id=?`;
+      params = [name, finalUsername, password, role, nisn, nip, id_kelas || null, mata_pelajaran, jenis_kelamin, status_siswa, no_wa, alamat, idTarget];
+    } else {
+      sql = `UPDATE users SET name=?, username=?, role=?, nisn=?, nip=?, 
+             id_kelas=?, mata_pelajaran=?, jenis_kelamin=?, status_siswa=?, no_wa=?, alamat=? WHERE id=?`;
+      params = [name, finalUsername, role, nisn, nip, id_kelas || null, mata_pelajaran, jenis_kelamin, status_siswa, no_wa, alamat, idTarget];
+    }
+  } 
+  // ---------------------------------------------------------
+  // LOGIKA 2: JIKA USER BIASA (Kepsek/Guru/Siswa) UBAH PROFIL SENDIRI
+  // ---------------------------------------------------------
+  else {
+    // User biasa hanya boleh ubah Nama, WA, Alamat, dan Password
+    if (password && password.trim() !== "") {
+      sql = "UPDATE users SET name=?, no_wa=?, alamat=?, password=? WHERE id=?";
+      params = [name, no_wa, alamat, password, idTarget];
+    } else {
+      sql = "UPDATE users SET name=?, no_wa=?, alamat=? WHERE id=?";
+      params = [name, no_wa, alamat, idTarget];
+    }
+  }
+
+  db.query(sql, params, (err, result) => {
+    if (err) {
+      console.error("Update Error:", err.message);
+      return res.status(500).json({ error: err.message });
+    }
     res.json({ message: "Data berhasil diperbarui!" });
   });
 });
@@ -216,7 +259,7 @@ app.post('/api/admins', verifyToken, (req, res) => {
 
   const { name, username, password, no_wa } = req.body;
   const sql = "INSERT INTO users (NAME, username, password, role, no_wa) VALUES (?, ?, ?, 'admin', ?)";
-  
+
   db.query(sql, [name, username, password, no_wa], (err, result) => {
     if (err) {
       if (err.code === 'ER_DUP_ENTRY') return res.status(400).json({ message: "Username sudah terdaftar!" });
@@ -233,7 +276,7 @@ app.post('/api/admins', verifyToken, (req, res) => {
 app.get('/api/students', verifyToken, (req, res) => {
   // Hanya ambil siswa yang masih "Aktif" untuk dinilai
   const sqlSiswa = "SELECT id as idSiswa, name, kelas, nisn, status_siswa FROM users WHERE role = 'siswa' AND status_siswa = 'Aktif'";
-  
+
   db.query(sqlSiswa, (err, students) => {
     if (err) return res.status(500).json({ error: err.message });
 
@@ -253,7 +296,7 @@ app.get('/api/students', verifyToken, (req, res) => {
 // API Tambah Nilai (Guru)
 app.post('/api/nilai', verifyToken, (req, res) => {
   if (req.user.role !== 'guru') return res.status(403).json({ message: "Hanya guru yang bisa input nilai!" });
-  
+
   const { id_siswa, subject, score } = req.body;
   const sql = "INSERT INTO nilai (id_siswa, mata_pelajaran, skor) VALUES (?, ?, ?)";
   db.query(sql, [id_siswa, subject, score], (err, result) => {
@@ -261,36 +304,66 @@ app.post('/api/nilai', verifyToken, (req, res) => {
     res.json({ id: result.insertId, id_siswa, subject, score });
   });
 });
-/// ==========================================
-// 1. RUTE EDIT PROFIL & KREDENSIAL (ADMIN/GURU/SISWA)
 // ==========================================
-// ==========================================
-// 1. RUTE EDIT PROFIL & KREDENSIAL (ADMIN/GURU/SISWA)
+// API UPDATE PROFIL (Untuk Admin, Guru, Siswa)
 // ==========================================
 app.put('/api/users/profile/:id', verifyToken, (req, res) => {
   const { id } = req.params;
-  const { name, username, no_wa, jenis_kelamin, tanggal_lahir, password, foto } = req.body;
 
-  const tglLahirAman = (tanggal_lahir === "" || !tanggal_lahir) ? null : tanggal_lahir;
+  if (req.user.id !== parseInt(id)) {
+    return res.status(403).json({ message: "Akses Ditolak!" });
+  }
+
+  const {
+    name, username, no_wa, jenis_kelamin, tanggal_lahir,
+    nuptk, nip, pendidikan, spesialisasi, alamat, kontak_darurat,
+    password, foto
+  } = req.body;
+
+  // =========================================================
+  // JURUS PAMUNGKAS: Paksa jadi NULL agar MySQL menghapusnya
+  // =========================================================
+  let finalFoto = foto;
+  if (foto === "" || foto === null || foto === "null" || foto === undefined) {
+    finalFoto = null;
+  }
 
   let query = "";
   let params = [];
 
-  // Perhatikan: Gunakan NAME=? bukan name=?
   if (password && password.trim() !== "") {
-    query = "UPDATE users SET NAME=?, username=?, no_wa=?, jenis_kelamin=?, tanggal_lahir=?, password=?, foto=? WHERE id=?";
-    params = [name, username, no_wa, jenis_kelamin, tglLahirAman, password, foto, id];
+    query = `UPDATE users SET 
+                 name=?, username=?, no_wa=?, jenis_kelamin=?, tanggal_lahir=?, 
+                 nuptk=?, nip=?, pendidikan=?, spesialisasi=?, alamat=?, kontak_darurat=?, 
+                 foto=?, password=? 
+                 WHERE id=?`;
+    params = [
+      name, username, no_wa, jenis_kelamin, tanggal_lahir,
+      nuptk || null, nip || null, pendidikan || null, spesialisasi || null, alamat || null, kontak_darurat || null,
+      finalFoto, password, id
+    ];
   } else {
-    query = "UPDATE users SET NAME=?, username=?, no_wa=?, jenis_kelamin=?, tanggal_lahir=?, foto=? WHERE id=?";
-    params = [name, username, no_wa, jenis_kelamin, tglLahirAman, foto, id];
+    query = `UPDATE users SET 
+                 name=?, username=?, no_wa=?, jenis_kelamin=?, tanggal_lahir=?, 
+                 nuptk=?, nip=?, pendidikan=?, spesialisasi=?, alamat=?, kontak_darurat=?, 
+                 foto=? 
+                 WHERE id=?`;
+    params = [
+      name, username, no_wa, jenis_kelamin, tanggal_lahir,
+      nuptk || null, nip || null, pendidikan || null, spesialisasi || null, alamat || null, kontak_darurat || null,
+      finalFoto, id
+    ];
   }
 
   db.query(query, params, (err, result) => {
-    if (err) return res.status(500).json({ message: "Gagal database: " + err.message });
-    res.status(200).json({ message: "Profil berhasil diperbarui!" });
+    if (err) {
+      console.error("Database Error:", err); // Ini akan mencatat error di terminal jika MySQL gagal
+      if (err.code === 'ER_DUP_ENTRY') return res.status(400).json({ message: "Username sudah dipakai." });
+      return res.status(500).json({ error: err.message });
+    }
+    res.json({ message: "Profil berhasil diperbarui!" });
   });
 });
-
 // ==========================================
 // 2. RUTE KENAIKAN KELAS & KELULUSAN SISWA
 // ==========================================
@@ -299,7 +372,7 @@ app.put('/api/users/status-akademik/:id', (req, res) => {
   const { action } = req.body; // Isi action adalah 'lulus' atau 'naik_kelas'
 
   let query = "";
-  
+
   if (action === 'lulus') {
     // Ubah status menjadi 'Lulus'
     query = "UPDATE users SET status_siswa = 'Lulus' WHERE id = ? AND role = 'siswa'";
@@ -328,7 +401,7 @@ app.get('/api/kelas', verifyToken, async (req, res) => {
   try {
     // Kita gunakan db.promise() agar bisa pakai async/await yang lebih bersih
     const dbPromise = db.promise();
-    
+
     // 1. Ambil data kelas beserta nama Wali Kelas (jika ada)
     const [kelasList] = await dbPromise.query(`
       SELECT k.id, k.nama_kelas, k.id_wali_kelas, u.NAME AS wali_kelas_nama
@@ -364,7 +437,7 @@ app.put('/api/kelas/:id_kelas/penugasan', verifyToken, async (req, res) => {
   }
 
   const { id_kelas } = req.params;
-  const { wali_kelas_id, penugasan_mapel } = req.body; 
+  const { wali_kelas_id, penugasan_mapel } = req.body;
 
   const dbPromise = db.promise();
   const connection = await dbPromise.getConnection();
@@ -376,13 +449,13 @@ app.put('/api/kelas/:id_kelas/penugasan', verifyToken, async (req, res) => {
     // Langkah 1: Update Wali Kelas (Bisa null jika admin mengosongkannya)
     const finalWaliId = (wali_kelas_id === "" || !wali_kelas_id) ? null : wali_kelas_id;
     await connection.query(
-      `UPDATE kelas SET id_wali_kelas = ? WHERE id = ?`, 
+      `UPDATE kelas SET id_wali_kelas = ? WHERE id = ?`,
       [finalWaliId, id_kelas]
     );
 
     // Langkah 2: Hapus semua penugasan mapel lama untuk kelas ini
     await connection.query(
-      `DELETE FROM penugasan_guru WHERE id_kelas = ?`, 
+      `DELETE FROM penugasan_guru WHERE id_kelas = ?`,
       [id_kelas]
     );
 
@@ -391,7 +464,7 @@ app.put('/api/kelas/:id_kelas/penugasan', verifyToken, async (req, res) => {
       // Format array untuk Bulk Insert di MySQL: [[id_kelas, id_guru, id_mapel], [...]]
       const values = penugasan_mapel.map(p => [id_kelas, p.id_guru, p.id_mapel]);
       await connection.query(
-        `INSERT INTO penugasan_guru (id_kelas, id_guru, id_mapel) VALUES ?`, 
+        `INSERT INTO penugasan_guru (id_kelas, id_guru, id_mapel) VALUES ?`,
         [values]
       );
     }
@@ -407,7 +480,7 @@ app.put('/api/kelas/:id_kelas/penugasan', verifyToken, async (req, res) => {
     res.status(500).json({ error: "Terjadi kesalahan saat menyimpan penugasan." });
   } finally {
     // Wajib: Lepaskan koneksi kembali ke Pool
-    connection.release(); 
+    connection.release();
   }
 });
 
@@ -418,7 +491,7 @@ app.get('/api/mapel', verifyToken, (req, res) => {
     res.json(result);
   });
 });
- 
+
 // C. Tambah Kelas Baru (Hanya Admin)
 app.post('/api/kelas', verifyToken, async (req, res) => {
   if (req.user.role !== 'admin') {
@@ -426,7 +499,7 @@ app.post('/api/kelas', verifyToken, async (req, res) => {
   }
 
   const { nama_kelas } = req.body;
-  
+
   if (!nama_kelas || nama_kelas.trim() === "") {
     return res.status(400).json({ message: "Nama kelas tidak boleh kosong." });
   }
@@ -435,7 +508,7 @@ app.post('/api/kelas', verifyToken, async (req, res) => {
     const dbPromise = db.promise();
     // Insert kelas baru, id_wali_kelas otomatis NULL secara default di database
     await dbPromise.query(
-      `INSERT INTO kelas (nama_kelas) VALUES (?)`, 
+      `INSERT INTO kelas (nama_kelas) VALUES (?)`,
       [nama_kelas]
     );
     res.json({ message: "Kelas baru berhasil ditambahkan!" });
@@ -453,7 +526,7 @@ app.post('/api/kelas', verifyToken, async (req, res) => {
 // A. Tambah Mata Pelajaran Baru
 app.post('/api/mapel', verifyToken, async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ message: "Akses ditolak." });
-  
+
   const { nama_mapel } = req.body;
   if (!nama_mapel || nama_mapel.trim() === "") {
     return res.status(400).json({ message: "Nama pelajaran tidak boleh kosong." });
@@ -472,7 +545,7 @@ app.post('/api/mapel', verifyToken, async (req, res) => {
 // B. Update Nama Mata Pelajaran
 app.put('/api/mapel/:id', verifyToken, async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ message: "Akses ditolak." });
-  
+
   const { id } = req.params;
   const { nama_mapel } = req.body;
 
@@ -489,7 +562,7 @@ app.put('/api/mapel/:id', verifyToken, async (req, res) => {
 // C. Hapus Mata Pelajaran
 app.delete('/api/mapel/:id', verifyToken, async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ message: "Akses ditolak." });
-  
+
   const { id } = req.params;
 
   try {
@@ -521,7 +594,7 @@ app.get('/api/nilai/kelas/:id_kelas/mapel/:id_mapel', verifyToken, async (req, r
 
   try {
     const dbPromise = db.promise();
-    
+
     // Query ini menggabungkan data siswa di kelas tersebut DENGAN nilai mereka (jika sudah ada)
     // COALESCE digunakan agar jika nilainya kosong (NULL), dikembalikan sebagai angka 0
     const query = `
@@ -568,12 +641,12 @@ app.post('/api/nilai/bulk', verifyToken, async (req, res) => {
 
     // 1. Format data array of object menjadi array multidimensi untuk MySQL Bulk Insert
     const values = data_nilai.map(item => [
-      item.id_siswa, 
-      id_kelas, 
-      id_mapel, 
+      item.id_siswa,
+      id_kelas,
+      id_mapel,
       semester,
-      item.nilai_harian || 0, 
-      item.nilai_uts || 0, 
+      item.nilai_harian || 0,
+      item.nilai_uts || 0,
       item.nilai_uas || 0
     ]);
 
@@ -640,8 +713,148 @@ app.get('/api/guru/my-classes', verifyToken, async (req, res) => {
     console.error("Error My Classes:", error);
     res.status(500).json({ error: "Gagal mengambil daftar kelas pengajaran." });
   }
+})
+
+// ==========================================
+// API KARTU HASIL STUDI (KHS) KHUSUS SISWA
+// Letakkan ini DI ATAS app.listen!
+// ==========================================
+app.get('/api/nilai/me', verifyToken, (req, res) => {
+  // Pastikan yang mengakses adalah siswa
+  if (req.user.role !== 'siswa') {
+    return res.status(403).json({ message: "Akses khusus Siswa!" });
+  }
+
+  const idSiswa = req.user.id;
+
+  // Pastikan nama kolom 'semester', 'nilai_harian', 'nilai_uts', 'nilai_uas' sesuai database Anda
+  const query = `
+        SELECT 
+            m.nama_mapel, 
+            m.kkm, 
+            n.semester,
+            n.nilai_harian, 
+            n.nilai_uts, 
+            n.nilai_uas
+        FROM nilai n
+        JOIN mata_pelajaran m ON n.id_mapel = m.id
+        WHERE n.id_siswa = ?
+    `;
+
+  db.query(query, [idSiswa], (err, results) => {
+    if (err) {
+      console.error("Database Error (KHS):", err);
+      return res.status(500).json({ error: "Gagal mengambil data nilai." });
+    }
+    res.json(results);
+  });
 });
-// Jalankan Server
+
+
+// ==========================================
+// API KENAIKAN KELAS (ADMIN)
+// ==========================================
+app.put('/api/admin/promosi-kelas', verifyToken, (req, res) => {
+  // Pastikan hanya admin yang bisa melakukan ini
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ message: "Akses ditolak! Hanya Admin." });
+  }
+
+  const { siswaIds, targetKelasId } = req.body;
+
+  // Validasi input
+  if (!siswaIds || siswaIds.length === 0 || !targetKelasId) {
+    return res.status(400).json({ message: "Pilih minimal 1 siswa dan tentukan kelas tujuan." });
+  }
+
+  // Query untuk update id_kelas secara massal (IN clause)
+  const query = "UPDATE users SET id_kelas = ? WHERE id IN (?) AND role = 'siswa'";
+
+  db.query(query, [targetKelasId, siswaIds], (err, result) => {
+    if (err) {
+      console.error("Error Promosi Kelas:", err);
+      return res.status(500).json({ error: "Gagal memproses kenaikan kelas." });
+    }
+    res.json({
+      message: `Berhasil! ${result.affectedRows} siswa telah dipindahkan ke kelas baru.`
+    });
+  });
+});
+
+
+// ==========================================
+// 1. API REKAP AKADEMIK KELAS (DI-UPDATE DENGAN RATA-RATA)
+// ==========================================
+app.get('/api/admin/rekap-kelas/:id_kelas', verifyToken, (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ message: "Hanya Admin" });
+
+  const idKelas = req.params.id_kelas;
+
+  db.query("SELECT id, name, username as nisn FROM users WHERE id_kelas = ? AND role = 'siswa'", [idKelas], (err, students) => {
+    if (err) return res.status(500).json(err);
+    if (students.length === 0) return res.json([]);
+
+    const queryNilai = `
+            SELECT n.id_siswa, m.kkm, n.nilai_harian, n.nilai_uts, n.nilai_uas 
+            FROM nilai n 
+            JOIN mata_pelajaran m ON n.id_mapel = m.id 
+            JOIN users u ON n.id_siswa = u.id 
+            WHERE u.id_kelas = ?
+        `;
+
+    db.query(queryNilai, [idKelas], (err, grades) => {
+      if (err) return res.status(500).json(err);
+
+      const result = students.map(siswa => {
+        const nilaiSiswa = grades.filter(g => g.id_siswa === siswa.id);
+        let mapelMerah = 0;
+        let totalNilai = 0; // Tambahan untuk Rata-rata
+
+        nilaiSiswa.forEach(g => {
+          const na = Math.round(((g.nilai_harian || 0) * 0.2) + ((g.nilai_uts || 0) * 0.3) + ((g.nilai_uas || 0) * 0.5));
+          if (na < (g.kkm || 75)) mapelMerah++;
+          totalNilai += na;
+        });
+
+        // Hitung Rata-rata
+        const rataRata = nilaiSiswa.length > 0 ? (totalNilai / nilaiSiswa.length).toFixed(1) : 0;
+
+        return {
+          ...siswa,
+          total_mapel: nilaiSiswa.length,
+          mapel_merah: mapelMerah,
+          rata_rata: parseFloat(rataRata) // Masukkan ke data
+        };
+      });
+
+      res.json(result);
+    });
+  });
+});
+
+// ==========================================
+// 2. API BARU: AMBIL TRANSKRIP NILAI 1 SISWA SPESIFIK
+// ==========================================
+app.get('/api/admin/nilai-siswa/:id_siswa', verifyToken, (req, res) => {
+  // Izinkan Admin DAN Kepsek untuk melihat data ini
+  if (req.user.role !== 'admin' && req.user.role !== 'kepsek') {
+    return res.status(403).json({ message: "Akses ditolak! Hanya untuk Admin dan Pimpinan." });
+  }
+
+  const idSiswa = req.params.id_siswa;
+  const query = `
+        SELECT m.nama_mapel, m.kkm, n.semester, n.nilai_harian, n.nilai_uts, n.nilai_uas
+        FROM nilai n
+        JOIN mata_pelajaran m ON n.id_mapel = m.id
+        WHERE n.id_siswa = ?
+    `;
+
+  db.query(query, [idSiswa], (err, results) => {
+    if (err) return res.status(500).json({ error: "Gagal mengambil data." });
+    res.json(results);
+  });
+});
+
 const PORT = 5000;
 app.listen(PORT, () => {
   console.log(`🚀 Server SIAKAD siap di http://localhost:${PORT}`);
