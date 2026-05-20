@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'; // <-- Jangan lupa import Link ini
 const KelolaSiswa = () => {
     // --- STATE ---
     const [siswaList, setSiswaList] = useState([]);
-    const [kelasList, setKelasList] = useState([]); 
+    const [kelasList, setKelasList] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
 
@@ -95,38 +95,47 @@ const KelolaSiswa = () => {
     };
 
     // --- FUNGSI HAPUS ---
+    // Di dalam KelolaSiswa.jsx
     const handleDelete = async (id, nama) => {
-        if (!window.confirm(`Yakin ingin menghapus ${nama}? Semua nilai anak ini akan hilang.`)) return;
+        // TAMBAHKAN LOG INI UNTUK MEMASTIKAN
+        console.log("Mencoba menghapus ID:", id);
+
+        if (!window.confirm(`Yakin ingin menghapus ${nama}?`)) return;
+
         try {
             const token = localStorage.getItem('token');
-            await axios.delete(`http://localhost:5000/api/users/${id}`, { headers: { Authorization: `Bearer ${token}` } });
-            fetchData();
+            // Pastikan URL-nya benar
+            await axios.delete(`http://localhost:5000/api/users/${id}`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+
+            fetchData(); // Refresh list
         } catch (error) {
-            alert("Gagal menghapus data.");
+            console.error("Gagal hapus:", error.response?.data);
+            alert(error.response?.data?.message || "Gagal menghapus data.");
         }
     };
-
-    const filteredSiswa = siswaList.filter(s => 
-        s.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+    const filteredSiswa = siswaList.filter(s =>
+        s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
         (s.nisn && s.nisn.includes(searchTerm))
     );
 
     return (
         <div className="max-w-[90rem] mx-auto p-6 mt-4 animate-fade-in-up">
-            
+
             {/* Header */}
             <div className="mb-8 flex flex-col xl:flex-row justify-between xl:items-end gap-6">
                 <div>
                     <h1 className="text-3xl font-extrabold text-gray-900">Manajemen Data Siswa</h1>
                     <p className="text-gray-500 mt-1">Kelola biodata, penempatan kelas, dan password siswa.</p>
                 </div>
-                
+
                 {/* --- AREA TOMBOL --- */}
                 <div className="flex flex-wrap items-center gap-3">
                     <button onClick={fetchData} className="px-4 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-bold hover:bg-gray-200 transition" title="Refresh Data">
                         <RefreshCw size={18} className={isLoading ? "animate-spin" : ""} />
                     </button>
-                    
+
                     {/* TOMBOL BARU: Kenaikan Kelas */}
                     <Link to="/admin/kenaikan-kelas" className="flex items-center gap-2 px-5 py-2.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl font-bold hover:bg-indigo-600 hover:text-white transition shadow-sm">
                         <ArrowUpRight size={20} /> Kenaikan Kelas
@@ -143,7 +152,7 @@ const KelolaSiswa = () => {
                 <div className="p-6 border-b border-gray-100 bg-gray-50/50 flex flex-col sm:flex-row justify-between items-center gap-4">
                     <div className="relative w-full sm:w-96">
                         <Search size={18} className="absolute inset-y-0 left-4 top-3 text-gray-400" />
-                        <input 
+                        <input
                             type="text" placeholder="Cari nama atau NISN..."
                             className="w-full pl-11 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all"
                             value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
@@ -174,17 +183,17 @@ const KelolaSiswa = () => {
                                         <td className="px-6 py-4 font-bold text-gray-900">{siswa.name}</td>
                                         <td className="px-6 py-4 font-mono text-gray-600">{siswa.nisn || '-'}</td>
                                         <td className="px-6 py-4 text-gray-700">{siswa.jenis_kelamin === 'Laki-laki' ? 'L' : 'P'}</td>
-                                        
+
                                         <td className="px-6 py-4">
                                             {siswa.nama_kelas ? (
                                                 <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-700 rounded-lg text-sm font-bold border border-blue-100">
-                                                    <GraduationCap size={16}/> {siswa.nama_kelas}
+                                                    <GraduationCap size={16} /> {siswa.nama_kelas}
                                                 </span>
                                             ) : (
                                                 <span className="text-sm text-red-500 italic font-medium">Belum Ada Kelas</span>
                                             )}
                                         </td>
-                                        
+
                                         <td className="px-6 py-4">
                                             <span className={`px-2.5 py-1 rounded-full text-xs font-bold border ${siswa.status_siswa === 'Aktif' ? 'bg-green-50 text-green-700 border-green-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
                                                 {siswa.status_siswa || 'Aktif'}
@@ -210,19 +219,19 @@ const KelolaSiswa = () => {
                             <h3 className="text-xl font-extrabold text-gray-900">{isEditMode ? 'Edit & Pindah Kelas Siswa' : 'Daftarkan Siswa Baru'}</h3>
                             <button onClick={closeModal} className="text-gray-400 hover:text-red-500"><X size={24} /></button>
                         </div>
-                        
+
                         <form onSubmit={handleSimpan}>
                             <div className="p-6 space-y-5">
                                 <div className="grid grid-cols-2 gap-5">
                                     <div>
                                         <label className="block text-sm font-bold text-gray-700 mb-2">Nama Lengkap</label>
                                         <input type="text" required className="w-full px-4 py-2.5 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
-                                            value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} />
+                                            value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} />
                                     </div>
                                     <div>
                                         <label className="block text-sm font-bold text-gray-700 mb-2">NISN (Sbg. Username Login)</label>
                                         <input type="text" required className="w-full px-4 py-2.5 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
-                                            value={formData.nisn} onChange={(e) => setFormData({...formData, nisn: e.target.value})} disabled={isEditMode} />
+                                            value={formData.nisn} onChange={(e) => setFormData({ ...formData, nisn: e.target.value })} disabled={isEditMode} />
                                     </div>
                                 </div>
 
@@ -230,15 +239,15 @@ const KelolaSiswa = () => {
                                     <div>
                                         <label className="block text-sm font-bold text-gray-700 mb-2">Jenis Kelamin</label>
                                         <select className="w-full px-4 py-2.5 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
-                                            value={formData.jenis_kelamin} onChange={(e) => setFormData({...formData, jenis_kelamin: e.target.value})}>
+                                            value={formData.jenis_kelamin} onChange={(e) => setFormData({ ...formData, jenis_kelamin: e.target.value })}>
                                             <option value="Laki-laki">Laki-laki</option>
                                             <option value="Perempuan">Perempuan</option>
                                         </select>
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-bold text-blue-700 mb-2 flex items-center gap-2"><GraduationCap size={16}/> Penempatan Kelas</label>
+                                        <label className="block text-sm font-bold text-blue-700 mb-2 flex items-center gap-2"><GraduationCap size={16} /> Penempatan Kelas</label>
                                         <select className="w-full px-4 py-2.5 border border-blue-300 bg-blue-50 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-bold text-blue-800"
-                                            value={formData.id_kelas} onChange={(e) => setFormData({...formData, id_kelas: e.target.value})}>
+                                            value={formData.id_kelas} onChange={(e) => setFormData({ ...formData, id_kelas: e.target.value })}>
                                             <option value="">-- Belum Ada Kelas --</option>
                                             {kelasList.map(k => (
                                                 <option key={k.id} value={k.id}>{k.nama_kelas}</option>
@@ -252,14 +261,14 @@ const KelolaSiswa = () => {
                                     <div>
                                         <label className="block text-sm font-bold text-gray-700 mb-2">Password Login</label>
                                         <input type="password" required className="w-full px-4 py-2.5 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
-                                            value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} />
+                                            value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} />
                                     </div>
                                 ) : (
                                     <div className="bg-amber-50 p-4 rounded-xl border border-amber-100">
                                         <label className="block text-sm font-bold text-amber-800 mb-1">Reset Password</label>
                                         <p className="text-xs text-amber-600 mb-3">Isi hanya jika Anda ingin mengatur ulang password siswa ini. Kosongkan jika tidak.</p>
                                         <input type="text" placeholder="Ketik password baru untuk siswa..." className="w-full px-4 py-2.5 border border-amber-200 rounded-xl outline-none focus:ring-2 focus:ring-amber-500"
-                                            value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} />
+                                            value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} />
                                     </div>
                                 )}
                             </div>

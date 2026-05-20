@@ -11,10 +11,13 @@ const KelolaAdmin = () => {
     const fetchAdmins = async () => {
         try {
             const token = localStorage.getItem('token');
-            const res = await axios.get('http://localhost:5000/api/admins', {
+            // PERBAIKAN: Gunakan rute /api/users yang merupakan pintu utama
+            const res = await axios.get('http://localhost:5000/api/users', {
                 headers: { Authorization: `Bearer ${token}` }
             });
-            setAdmins(res.data);
+            // PERBAIKAN: Saring (Filter) datanya agar yang tampil hanya role 'admin'
+            const adminOnly = res.data.filter(user => user.role === 'admin');
+            setAdmins(adminOnly);
         } catch (err) {
             console.error(err);
         } finally {
@@ -29,9 +32,17 @@ const KelolaAdmin = () => {
         e.preventDefault();
         try {
             const token = localStorage.getItem('token');
-            await axios.post('http://localhost:5000/api/admins', formData, {
+            
+            // PERBAIKAN: Arahkan ke /api/users dan WAJIB tambahkan role: 'admin'
+            const payload = {
+                ...formData,
+                role: 'admin' // Ini kunci agar Node.js memasukkannya ke tabel Admins
+            };
+
+            await axios.post('http://localhost:5000/api/users', payload, {
                 headers: { Authorization: `Bearer ${token}` }
             });
+            
             alert("Admin Berhasil Ditambahkan!");
             setFormData({ name: '', username: '', password: '', no_wa: '' });
             fetchAdmins();
@@ -40,7 +51,7 @@ const KelolaAdmin = () => {
         }
     };
 
-    // 3. Fungsi Hapus Admin
+    // 3. Fungsi Hapus Admin (URL INI SUDAH BENAR)
     const handleDelete = async (id) => {
         if (window.confirm("Yakin ingin menghapus akses admin ini?")) {
             try {
@@ -99,7 +110,8 @@ const KelolaAdmin = () => {
                                 admins.map((admin) => (
                                     <tr key={admin.id} className="border-b border-gray-50 hover:bg-gray-50/50 transition">
                                         <td className="px-6 py-4">
-                                            <div className="font-bold text-gray-900">{admin.NAME}</div>
+                                            {/* PERBAIKAN: Ubah admin.NAME menjadi admin.name */}
+                                            <div className="font-bold text-gray-900">{admin.name}</div>
                                             <div className="text-xs text-gray-500 flex items-center gap-1"><Phone size={12}/> {admin.no_wa || '-'}</div>
                                         </td>
                                         <td className="px-6 py-4 text-sm font-mono text-blue-600">{admin.username}</td>

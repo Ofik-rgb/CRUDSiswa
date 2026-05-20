@@ -7,7 +7,7 @@ import Login from './components/Login';
 import NavbarAdmin from './components/admin/NavbarAdmin';
 import DashboardAdmin from './components/admin/DashboardAdmin';
 import ListSiswa from './components/admin/ListSiswa';
-import ListGuru from './components/admin/ListGuru';
+import ListGuru from './components/admin/KelolaGuru';
 import ProfilAdmin from './components/admin/ProfilAdmin';
 import KelolaAdmin from './components/admin/KelolaAdmin';
 import KelolaKelas from './components/admin/KelolaKelas';

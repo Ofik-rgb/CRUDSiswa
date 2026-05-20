@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Users, Crown, BookOpen, Plus, Edit, Trash2, X, Save, RefreshCw } from 'lucide-react';
 import axios from 'axios';
-import { Link } from 'react-router-dom';
 
 const KelolaKelas = () => {
     const [kelasList, setKelasList] = useState([]);
@@ -9,12 +8,10 @@ const KelolaKelas = () => {
     const [mapelList, setMapelList] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
 
-    // State untuk Modal Edit Penugasan
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedKelas, setSelectedKelas] = useState(null);
     const [isSaving, setIsSaving] = useState(false);
 
-    // --- BARU: State untuk Modal Tambah Kelas ---
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [newClassName, setNewClassName] = useState("");
     const [isAdding, setIsAdding] = useState(false);
@@ -27,12 +24,13 @@ const KelolaKelas = () => {
 
             const [resKelas, resMapel, resUsers] = await Promise.all([
                 axios.get('http://localhost:5000/api/kelas', { headers }),
-                axios.get('http://localhost:5000/api/mapel', { headers }),
+                axios.get('http://localhost:5000/api/mapel', { headers }), // Sesuai rute baru kita
                 axios.get('http://localhost:5000/api/users', { headers })
             ]);
 
             setKelasList(resKelas.data);
             setMapelList(resMapel.data);
+            // Ambil hanya yang memiliki role guru dari daftar user yang sudah di-flatten
             setGuruList(resUsers.data.filter(u => u.role === 'guru'));
         } catch (error) {
             console.error("Gagal mengambil data:", error);
@@ -43,8 +41,8 @@ const KelolaKelas = () => {
 
     useEffect(() => { fetchAllData(); }, []);
 
-    // --- Fungsi Modal Penugasan ---
     const openModal = (kelas) => {
+        // Deep copy agar perubahan sementara tidak merusak state utama sebelum disimpan
         setSelectedKelas(JSON.parse(JSON.stringify(kelas))); 
         setIsModalOpen(true);
     };
@@ -57,20 +55,22 @@ const KelolaKelas = () => {
     const handleAddMapel = () => {
         setSelectedKelas({
             ...selectedKelas,
-            penugasan: [...selectedKelas.penugasan, { id_mapel: '', id_guru: '' }]
+            Penugasan: [...(selectedKelas.Penugasan || []), { id_mapel: '', id_guru: '' }]
         });
     };
 
     const handleRemoveMapel = (index) => {
-        const newPenugasan = selectedKelas.penugasan.filter((_, i) => i !== index);
-        setSelectedKelas({ ...selectedKelas, penugasan: newPenugasan });
+        const newPenugasan = selectedKelas.Penugasan.filter((_, i) => i !== index);
+        setSelectedKelas({ ...selectedKelas, Penugasan: newPenugasan });
     };
 
     const handleSimpanPenugasan = async () => {
         setIsSaving(true);
         try {
             const token = localStorage.getItem('token');
-            const penugasanValid = selectedKelas.penugasan.filter(p => p.id_mapel && p.id_guru);
+            // Hanya kirim data yang id_mapel dan id_guru nya sudah terisi
+            const penugasanValid = selectedKelas.Penugasan.filter(p => p.id_mapel && p.id_guru);
+            
             const payloadToSend = {
                 wali_kelas_id: selectedKelas.id_wali_kelas,
                 penugasan_mapel: penugasanValid
@@ -82,7 +82,7 @@ const KelolaKelas = () => {
                 { headers: { Authorization: `Bearer ${token}` } }
             );
 
-            alert(`Penugasan berhasil disimpan!`);
+            alert(`Penugasan kelas ${selectedKelas.nama_kelas} berhasil disimpan!`);
             closeModal();
             fetchAllData(); 
         } catch (error) {
@@ -92,7 +92,6 @@ const KelolaKelas = () => {
         }
     };
 
-    // --- BARU: Fungsi untuk Menyimpan Kelas Baru ---
     const handleTambahKelasBaru = async (e) => {
         e.preventDefault();
         if (!newClassName.trim()) return alert("Nama kelas tidak boleh kosong!");
@@ -107,9 +106,9 @@ const KelolaKelas = () => {
             );
             
             alert(`Kelas ${newClassName} berhasil dibuat!`);
-            setNewClassName(""); // Kosongkan input
-            setIsAddModalOpen(false); // Tutup modal
-            fetchAllData(); // Refresh data otomatis
+            setNewClassName("");
+            setIsAddModalOpen(false);
+            fetchAllData();
         } catch (error) {
             alert(error.response?.data?.message || "Gagal menambah kelas baru.");
         } finally {
@@ -119,7 +118,6 @@ const KelolaKelas = () => {
 
     return (
         <div className="max-w-[90rem] mx-auto p-6 mt-4 animate-fade-in-up">
-            
             <div className="mb-8 flex flex-col md:flex-row justify-between md:items-end gap-4">
                 <div>
                     <h1 className="text-3xl font-extrabold text-gray-900">Manajemen Kelas & Penugasan</h1>
@@ -127,9 +125,8 @@ const KelolaKelas = () => {
                 </div>
                 <div className="flex gap-2">
                     <button onClick={fetchAllData} className="px-4 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-bold hover:bg-gray-200 transition flex items-center gap-2">
-                        <RefreshCw size={18} className={isLoading ? "animate-spin" : ""} />
+                        <RefreshCw size={18} className={isLoading ? "animate-spin text-blue-600" : ""} />
                     </button>
-                    {/* --- BARU: Event onClick untuk membuka Modal Tambah Kelas --- */}
                     <button 
                         onClick={() => setIsAddModalOpen(true)} 
                         className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition shadow-md"
@@ -163,12 +160,14 @@ const KelolaKelas = () => {
                                     <div className="bg-amber-200/50 p-1.5 rounded-lg text-amber-700"><Crown size={18} /></div>
                                     <div>
                                         <p className="text-[10px] font-bold text-amber-600 uppercase tracking-wider">Wali Kelas</p>
-                                        <p className="text-sm font-semibold text-gray-900">{kelas.wali_kelas_nama || 'Belum Diatur'}</p>
+                                        {/* Sesuai dengan include { model: Guru, as: 'WaliKelas' } di backend */}
+                                        <p className="text-sm font-semibold text-gray-900">{kelas.WaliKelas?.name || 'Belum Diatur'}</p>
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-3 px-1">
                                     <BookOpen size={18} className="text-gray-400" />
-                                    <p className="text-sm text-gray-600"><span className="font-bold text-gray-900">{kelas.penugasan.length}</span> Mata Pelajaran terisi</p>
+                                    {/* Sesuai dengan alias 'Penugasan' di backend */}
+                                    <p className="text-sm text-gray-600"><span className="font-bold text-gray-900">{kelas.Penugasan?.length || 0}</span> Mata Pelajaran terisi</p>
                                 </div>
                             </div>
                             <button onClick={() => openModal(kelas)} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 border-2 border-blue-100 text-blue-700 rounded-xl font-bold hover:bg-blue-50 hover:border-blue-300 transition-colors">
@@ -179,15 +178,13 @@ const KelolaKelas = () => {
                 </div>
             )}
 
-            {/* ==================================================
-                BARU: MODAL TAMBAH KELAS 
-            ================================================== */}
+            {/* MODAL TAMBAH KELAS */}
             {isAddModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-sm animate-fade-in">
-                    <div className="bg-white rounded-3xl w-full max-w-md flex flex-col shadow-2xl overflow-hidden">
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-sm">
+                    <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden">
                         <div className="px-6 py-5 border-b border-gray-100 flex justify-between items-center bg-gray-50">
                             <h3 className="text-xl font-extrabold text-gray-900">Tambah Kelas Baru</h3>
-                            <button onClick={() => setIsAddModalOpen(false)} className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition">
+                            <button onClick={() => setIsAddModalOpen(false)} className="p-2 text-gray-400 hover:text-red-500 rounded-xl transition">
                                 <X size={24} />
                             </button>
                         </div>
@@ -195,20 +192,15 @@ const KelolaKelas = () => {
                             <div className="p-6">
                                 <label className="block text-sm font-bold text-gray-800 mb-2">Nama Kelas <span className="text-red-500">*</span></label>
                                 <input 
-                                    type="text" 
-                                    required
-                                    placeholder="Contoh: Kelas 1A, Kelas 6B"
-                                    className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all font-medium"
-                                    value={newClassName}
-                                    onChange={(e) => setNewClassName(e.target.value)}
+                                    type="text" required placeholder="Contoh: Kelas 1A, Kelas 6B"
+                                    className="w-full px-4 py-3 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                                    value={newClassName} onChange={(e) => setNewClassName(e.target.value)}
                                 />
-                                <p className="text-xs text-gray-500 mt-2">Wali Kelas dan Penugasan Mapel dapat diatur setelah kelas dibuat.</p>
+                                <p className="text-xs text-gray-500 mt-2">Wali Kelas dapat diatur melalui tombol "Atur Penugasan" setelah kelas dibuat.</p>
                             </div>
                             <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex justify-end gap-3">
-                                <button type="button" onClick={() => setIsAddModalOpen(false)} className="px-5 py-2.5 text-gray-600 font-bold hover:bg-gray-200 rounded-xl transition">
-                                    Batal
-                                </button>
-                                <button type="submit" disabled={isAdding} className={`px-5 py-2.5 text-white font-bold rounded-xl flex items-center gap-2 shadow-md transition ${isAdding ? 'bg-blue-400' : 'bg-blue-600 hover:bg-blue-700'}`}>
+                                <button type="button" onClick={() => setIsAddModalOpen(false)} className="px-5 py-2.5 text-gray-600 font-bold hover:bg-gray-200 rounded-xl">Batal</button>
+                                <button type="submit" disabled={isAdding} className="px-5 py-2.5 bg-blue-600 text-white font-bold rounded-xl shadow-md hover:bg-blue-700 disabled:bg-blue-400">
                                     {isAdding ? 'Menyimpan...' : 'Buat Kelas'}
                                 </button>
                             </div>
@@ -217,55 +209,53 @@ const KelolaKelas = () => {
                 </div>
             )}
 
-            {/* MODAL PENGATURAN PENUGASAN (Yang Sebelumnya) */}
+            {/* MODAL PENGATURAN PENUGASAN */}
             {isModalOpen && selectedKelas && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-sm animate-fade-in">
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-sm">
                     <div className="bg-white rounded-3xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
                         <div className="px-6 py-5 border-b border-gray-100 flex justify-between items-center bg-gray-50">
-                            <div>
-                                <h3 className="text-xl font-extrabold text-gray-900">Atur Penugasan: {selectedKelas.nama_kelas}</h3>
-                            </div>
-                            <button onClick={closeModal} className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition"><X size={24} /></button>
+                            <h3 className="text-xl font-extrabold text-gray-900">Atur Penugasan: {selectedKelas.nama_kelas}</h3>
+                            <button onClick={closeModal} className="p-2 text-gray-400 hover:text-red-500 rounded-xl transition"><X size={24} /></button>
                         </div>
                         <div className="p-6 overflow-y-auto flex-1 space-y-8">
                             <div>
                                 <label className="flex items-center gap-2 text-sm font-bold text-gray-800 mb-3 uppercase tracking-wider"><Crown size={18} className="text-amber-500" /> Wali Kelas Utama</label>
-                                <select className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                                <select className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-medium"
                                     value={selectedKelas.id_wali_kelas || ""} onChange={(e) => setSelectedKelas({...selectedKelas, id_wali_kelas: e.target.value})}>
                                     <option value="">-- Kosongkan Wali Kelas --</option>
-                                    {guruList.map(guru => <option key={guru.id} value={guru.id}>{guru.name}</option>)}
+                                    {guruList.map(guru => <option key={guru.id} value={guru.id_profil_internal}>{guru.name}</option>)}
                                 </select>
                             </div>
                             <hr className="border-gray-100" />
                             <div>
                                 <div className="flex justify-between items-center mb-4">
                                     <label className="flex items-center gap-2 text-sm font-bold text-gray-800 uppercase tracking-wider"><BookOpen size={18} className="text-blue-500" /> Guru Mata Pelajaran</label>
-                                    <button onClick={handleAddMapel} className="text-sm font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg flex items-center gap-1 transition"><Plus size={16} /> Tambah Mapel</button>
+                                    <button onClick={handleAddMapel} className="text-sm font-bold text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-1.5 rounded-lg flex items-center gap-1"><Plus size={16} /> Tambah Mapel</button>
                                 </div>
                                 <div className="space-y-3">
-                                    {selectedKelas.penugasan.length === 0 && <div className="text-center py-6 bg-gray-50 rounded-xl border border-dashed border-gray-300 text-gray-500 text-sm">Belum ada mata pelajaran.</div>}
-                                    {selectedKelas.penugasan.map((tugas, index) => (
-                                        <div key={index} className="flex flex-col sm:flex-row gap-3 p-3 bg-gray-50 border border-gray-200 rounded-xl items-center animate-fade-in-up">
-                                            <select className="w-full sm:w-1/3 px-3 py-2 bg-white border border-gray-300 rounded-lg outline-none text-sm" value={tugas.id_mapel || ""}
-                                                onChange={(e) => { const newPenugasan = [...selectedKelas.penugasan]; newPenugasan[index].id_mapel = e.target.value; setSelectedKelas({...selectedKelas, penugasan: newPenugasan}); }}>
+                                    {(!selectedKelas.Penugasan || selectedKelas.Penugasan.length === 0) && <div className="text-center py-6 bg-gray-50 rounded-xl border border-dashed border-gray-300 text-gray-500 text-sm">Belum ada mata pelajaran.</div>}
+                                    {selectedKelas.Penugasan?.map((tugas, index) => (
+                                        <div key={index} className="flex flex-col sm:flex-row gap-3 p-3 bg-gray-50 border border-gray-200 rounded-xl items-center">
+                                            <select className="w-full sm:w-1/3 px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" value={tugas.id_mapel || ""}
+                                                onChange={(e) => { const newPenugasan = [...selectedKelas.Penugasan]; newPenugasan[index].id_mapel = e.target.value; setSelectedKelas({...selectedKelas, Penugasan: newPenugasan}); }}>
                                                 <option value="" disabled>-- Pilih Pelajaran --</option>
                                                 {mapelList.map(m => <option key={m.id} value={m.id}>{m.nama_mapel}</option>)}
                                             </select>
                                             <span className="hidden sm:block text-gray-400">diajar oleh</span>
-                                            <select className="w-full sm:flex-1 px-3 py-2 bg-white border border-gray-300 rounded-lg outline-none text-sm font-medium" value={tugas.id_guru || ""}
-                                                onChange={(e) => { const newPenugasan = [...selectedKelas.penugasan]; newPenugasan[index].id_guru = e.target.value; setSelectedKelas({...selectedKelas, penugasan: newPenugasan}); }}>
+                                            <select className="w-full sm:flex-1 px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm font-medium" value={tugas.id_guru || ""}
+                                                onChange={(e) => { const newPenugasan = [...selectedKelas.Penugasan]; newPenugasan[index].id_guru = e.target.value; setSelectedKelas({...selectedKelas, Penugasan: newPenugasan}); }}>
                                                 <option value="" disabled>-- Pilih Guru --</option>
-                                                {guruList.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                                                {guruList.map(g => <option key={g.id} value={g.id_profil_internal}>{g.name}</option>)}
                                             </select>
-                                            <button onClick={() => handleRemoveMapel(index)} className="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition" title="Hapus Mapel"><Trash2 size={18} /></button>
+                                            <button onClick={() => handleRemoveMapel(index)} className="p-2 text-red-400 hover:text-red-600 transition"><Trash2 size={18} /></button>
                                         </div>
-                                    ))}
+                                    ))} 
                                 </div>
                             </div>
                         </div>
                         <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex justify-end gap-3">
-                            <button onClick={closeModal} className="px-5 py-2.5 text-gray-600 font-bold hover:bg-gray-200 rounded-xl transition">Batal</button>
-                            <button onClick={handleSimpanPenugasan} disabled={isSaving} className={`px-5 py-2.5 text-white font-bold rounded-xl flex items-center gap-2 shadow-md transition ${isSaving ? 'bg-blue-400' : 'bg-blue-600 hover:bg-blue-700'}`}>
+                            <button onClick={closeModal} className="px-5 py-2.5 text-gray-600 font-bold hover:bg-gray-200 rounded-xl">Batal</button>
+                            <button onClick={handleSimpanPenugasan} disabled={isSaving} className={`px-5 py-2.5 text-white font-bold rounded-xl flex items-center gap-2 shadow-md ${isSaving ? 'bg-blue-400' : 'bg-blue-600 hover:bg-blue-700'}`}>
                                 <Save size={18} /> {isSaving ? 'Menyimpan...' : 'Simpan ke Database'}
                             </button>
                         </div>

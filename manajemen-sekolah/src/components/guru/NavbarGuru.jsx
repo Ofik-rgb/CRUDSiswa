@@ -5,7 +5,7 @@ import axios from 'axios';
 import useStore from '../../store/useStore';
 
 const NavbarGuru = () => {
-    const [isOpen, setIsOpen] = useState(false); // Mobile
+    const [isOpen, setIsOpen] = useState(false); // State untuk Menu Mobile
     const [openDropdown, setOpenDropdown] = useState(null); // 'siswa' atau 'nilai'
     const [myClasses, setMyClasses] = useState([]);
     
@@ -13,6 +13,7 @@ const NavbarGuru = () => {
     const logout = useStore((state) => state.logout);
     const location = useLocation();
 
+    // --- FUNGSI AMBIL KELAS YANG DITUGASKAN ---
     useEffect(() => {
         const fetchClasses = async () => {
             try {
@@ -20,6 +21,9 @@ const NavbarGuru = () => {
                 const res = await axios.get('http://localhost:5000/api/guru/my-classes', {
                     headers: { Authorization: `Bearer ${token}` }
                 });
+                
+                // Debugging: Lihat hasil di console browser (F12)
+                console.log("Daftar Kelas Saya:", res.data);
                 setMyClasses(res.data);
             } catch (error) {
                 console.error("Navbar gagal memuat kelas:", error);
@@ -42,7 +46,7 @@ const NavbarGuru = () => {
                     <span className="font-bold text-2xl tracking-tight">Siakad <span className="text-blue-300 font-light">Guru</span></span>
                 </Link>
 
-                {/* --- MENU NAVIGASI TENGAH --- */}
+                {/* --- MENU NAVIGASI TENGAH (Desktop) --- */}
                 <div className="hidden md:flex items-center gap-2 text-sm font-medium">
                     <Link to="/guru/dashboard" className={`flex items-center gap-2 px-4 py-2 rounded-lg transition ${location.pathname === '/guru/dashboard' ? 'bg-blue-900/80 text-white' : 'text-blue-200 hover:bg-blue-900/50 hover:text-white'}`}>
                         <Home size={18} /> Dashboard
@@ -53,11 +57,18 @@ const NavbarGuru = () => {
                         <button className={`flex items-center gap-2 px-4 py-2 rounded-lg transition ${isActive('/guru/siswa') ? 'bg-blue-900/80 text-white' : 'text-blue-200 hover:bg-blue-900/50 hover:text-white'}`}>
                             <Users size={18} /> Data Siswa <ChevronDown size={14} className={`transition-transform ${openDropdown === 'siswa' ? 'rotate-180' : ''}`} />
                         </button>
+                        
                         {openDropdown === 'siswa' && (
                             <div className="absolute top-full left-0 w-48 bg-white rounded-xl shadow-2xl border border-gray-100 py-2 animate-fade-in text-gray-800">
-                                {myClasses.map((kelas) => (
-                                    <Link key={kelas.id_kelas} to={`/guru/siswa/${kelas.id_kelas}`} className="block px-4 py-2 hover:bg-blue-50 hover:text-blue-600 font-bold">Kelas {kelas.nama_kelas}</Link>
-                                ))}
+                                {myClasses.length === 0 ? (
+                                    <div className="px-4 py-3 text-sm text-gray-400 italic">Belum ditugaskan</div>
+                                ) : (
+                                    myClasses.map((kelas) => (
+                                        <Link key={kelas.id_kelas} to={`/guru/siswa/${kelas.id_kelas}`} className="block px-4 py-2 hover:bg-blue-50 hover:text-blue-600 font-bold transition">
+                                            Kelas {kelas.nama_kelas}
+                                        </Link>
+                                    ))
+                                )}
                             </div>
                         )}
                     </div>
@@ -67,11 +78,18 @@ const NavbarGuru = () => {
                         <button className={`flex items-center gap-2 px-4 py-2 rounded-lg transition ${isActive('/guru/input-nilai') ? 'bg-blue-900/80 text-white' : 'text-blue-200 hover:bg-blue-900/50 hover:text-white'}`}>
                             <FileEdit size={18} /> Input Nilai <ChevronDown size={14} className={`transition-transform ${openDropdown === 'nilai' ? 'rotate-180' : ''}`} />
                         </button>
+                        
                         {openDropdown === 'nilai' && (
                             <div className="absolute top-full left-0 w-48 bg-white rounded-xl shadow-2xl border border-gray-100 py-2 animate-fade-in text-gray-800">
-                                {myClasses.map((kelas) => (
-                                    <Link key={kelas.id_kelas} to={`/guru/input-nilai/${kelas.id_kelas}`} className="block px-4 py-2 hover:bg-blue-50 hover:text-blue-600 font-bold">Nilai Kelas {kelas.nama_kelas}</Link>
-                                ))}
+                                {myClasses.length === 0 ? (
+                                    <div className="px-4 py-3 text-sm text-gray-400 italic">Belum ditugaskan</div>
+                                ) : (
+                                    myClasses.map((kelas) => (
+                                        <Link key={kelas.id_kelas} to={`/guru/input-nilai/${kelas.id_kelas}`} className="block px-4 py-2 hover:bg-blue-50 hover:text-blue-600 font-bold transition">
+                                            Nilai Kelas {kelas.nama_kelas}
+                                        </Link>
+                                    ))
+                                )}
                             </div>
                         )}
                     </div>
@@ -80,7 +98,7 @@ const NavbarGuru = () => {
                 {/* --- PROFIL & LOGOUT --- */}
                 <div className="flex items-center gap-4 border-l border-blue-800 pl-4">
                     
-                    {/* Tombol Profil (Bisa Diklik & Desain Mirip Admin) */}
+                    {/* Tombol Profil */}
                     <Link to="/guru/profil" className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition group">
                         <div className="bg-blue-200 text-blue-900 font-bold rounded-full w-9 h-9 flex items-center justify-center uppercase group-hover:bg-white transition-colors">
                             {authUser?.name?.substring(0, 2) || 'GR'}
@@ -91,15 +109,30 @@ const NavbarGuru = () => {
                         </div>
                     </Link>
 
+                    {/* Logout */}
                     <button onClick={logout} className="p-2.5 rounded-xl bg-red-950/50 text-red-300 hover:bg-red-900 hover:text-white transition" title="Keluar">
                         <LogOut size={18} />
                     </button>
                     
-                    <button onClick={() => setIsOpen(!isOpen)} className="md:hidden p-2 text-blue-200">
+                    {/* Hamburger Mobile */}
+                    <button onClick={() => setIsOpen(!isOpen)} className="md:hidden p-2 text-blue-200 hover:text-white">
                         {isOpen ? <X size={24} /> : <Menu size={24} />}
                     </button>
                 </div>
             </div>
+
+            {/* --- MENU MOBILE (Tampil saat isOpen true) --- */}
+            {isOpen && (
+                <div className="md:hidden bg-blue-900 border-t border-blue-800 p-4 space-y-3 animate-fade-in-up">
+                    <Link to="/guru/dashboard" className="block px-4 py-2 hover:bg-blue-800 rounded-lg">Dashboard</Link>
+                    <div className="border-t border-blue-800 pt-2">
+                        <p className="px-4 text-xs font-bold text-blue-400 uppercase mb-2">Daftar Kelas Siswa</p>
+                        {myClasses.map(kelas => (
+                            <Link key={kelas.id_kelas} to={`/guru/siswa/${kelas.id_kelas}`} className="block px-6 py-2 hover:bg-blue-800 rounded-lg">Kelas {kelas.nama_kelas}</Link>
+                        ))}
+                    </div>
+                </div>
+            )}
         </nav>
     );
 };

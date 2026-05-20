@@ -27,17 +27,33 @@ Kepsek.belongsTo(User, { foreignKey: 'userId' });
 // ==========================================
 // 2. RELASI KELAS & SISWA (One-to-Many)
 // ==========================================
-// Satu kelas memiliki banyak siswa
-Kelas.hasMany(Siswa, { foreignKey: 'id_kelas', as: 'DaftarSiswa' });
-Siswa.belongsTo(Kelas, { foreignKey: 'id_kelas', as: 'Kelas' });
+// Menggunakan alias 'DaftarSiswa' agar bisa dipanggil di menu Kenaikan Kelas
+Kelas.hasMany(Siswa, { 
+    foreignKey: 'id_kelas', 
+    as: 'DaftarSiswa',
+    onDelete: 'SET NULL' 
+});
+Siswa.belongsTo(Kelas, { 
+    foreignKey: 'id_kelas', 
+    as: 'Kelas' 
+});
 
 
 // ==========================================
 // 3. RELASI KELAS & WALI KELAS (One-to-Many)
 // ==========================================
-// Satu guru bisa menjadi wali dari beberapa kelas (atau satu kelas)
-Guru.hasMany(Kelas, { foreignKey: 'id_wali_kelas', as: 'KelasWali' });
-Kelas.belongsTo(Guru, { foreignKey: 'id_wali_kelas', as: 'WaliKelas' });
+// Di models/index.js bagian relasi Kelas & Wali Kelas
+Guru.hasMany(Kelas, { 
+    foreignKey: 'id_wali_kelas', 
+    as: 'KelasWali',
+    onDelete: 'SET NULL', // <-- Tambahkan ini
+    hooks: true 
+});
+
+Kelas.belongsTo(Guru, { 
+    foreignKey: 'id_wali_kelas', 
+    as: 'WaliKelas' 
+});
 
 
 // ==========================================
@@ -46,8 +62,13 @@ Kelas.belongsTo(Guru, { foreignKey: 'id_wali_kelas', as: 'WaliKelas' });
 PenugasanGuru.belongsTo(Kelas, { foreignKey: 'id_kelas' });
 Kelas.hasMany(PenugasanGuru, { foreignKey: 'id_kelas', as: 'Penugasan' });
 
+// Tambahkan onDelete: 'CASCADE' di sini
 PenugasanGuru.belongsTo(Guru, { foreignKey: 'id_guru', as: 'Guru' });
-Guru.hasMany(PenugasanGuru, { foreignKey: 'id_guru', as: 'Penugasan' });
+Guru.hasMany(PenugasanGuru, { 
+    foreignKey: 'id_guru', 
+    as: 'Penugasan', 
+    onDelete: 'CASCADE' // Jika Guru dihapus, data "dia mengajar apa" akan ikut hilang
+});
 
 PenugasanGuru.belongsTo(MataPelajaran, { foreignKey: 'id_mapel', as: 'MataPelajaran' });
 MataPelajaran.hasMany(PenugasanGuru, { foreignKey: 'id_mapel' });

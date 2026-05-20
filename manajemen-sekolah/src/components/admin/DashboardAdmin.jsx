@@ -21,7 +21,7 @@ const DashboardAdmin = () => {
           siswa: data.filter(u => u.role === 'siswa' && u.status_siswa === 'Aktif').length,
           guru: data.filter(u => u.role === 'guru').length,
           admin: data.filter(u => u.role === 'admin').length,
-          kepsek: data.filter(u => u.role === 'kepsek').length, // Tambahkan hitungan Kepsek
+          kepsek: data.filter(u => u.role === 'kepsek').length,
         });
       } catch (error) {
         console.error("Gagal mengambil statistik", error);
