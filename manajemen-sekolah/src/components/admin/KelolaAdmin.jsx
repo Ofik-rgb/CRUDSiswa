@@ -11,11 +11,10 @@ const KelolaAdmin = () => {
     const fetchAdmins = async () => {
         try {
             const token = localStorage.getItem('token');
-            // PERBAIKAN: Gunakan rute /api/users yang merupakan pintu utama
+            
             const res = await axios.get('http://localhost:5000/api/users', {
                 headers: { Authorization: `Bearer ${token}` }
             });
-            // PERBAIKAN: Saring (Filter) datanya agar yang tampil hanya role 'admin'
             const adminOnly = res.data.filter(user => user.role === 'admin');
             setAdmins(adminOnly);
         } catch (err) {
@@ -33,10 +32,10 @@ const KelolaAdmin = () => {
         try {
             const token = localStorage.getItem('token');
             
-            // PERBAIKAN: Arahkan ke /api/users dan WAJIB tambahkan role: 'admin'
+            
             const payload = {
                 ...formData,
-                role: 'admin' // Ini kunci agar Node.js memasukkannya ke tabel Admins
+                role: 'admin'
             };
 
             await axios.post('http://localhost:5000/api/users', payload, {
@@ -51,7 +50,7 @@ const KelolaAdmin = () => {
         }
     };
 
-    // 3. Fungsi Hapus Admin (URL INI SUDAH BENAR)
+    // 3. Fungsi Hapus Admin 
     const handleDelete = async (id) => {
         if (window.confirm("Yakin ingin menghapus akses admin ini?")) {
             try {

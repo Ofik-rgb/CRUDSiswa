@@ -27,6 +27,7 @@ import DashboardSiswa from './components/siswa/DashboardSiswa';
 import NavbarSiswa from './components/siswa/NavbarSiswa';
 import KHS from './components/siswa/KHS';
 import ProfilSiswa from './components/siswa/ProfilSiswa';
+import RiwayatNilai from './components/siswa/RiwayatNilai';
 
 // --- Import Komponen Kepsek ---
 import NavbarKepsek from './components/kepsek/NavbarKepsek';
@@ -92,6 +93,7 @@ function App() {
                 <Route path="/siswa/dashboard" element={<DashboardSiswa />} />
                 <Route path="/siswa/khs" element={<KHS />} />
                 <Route path="/siswa/profil" element={<ProfilSiswa />} />
+                <Route path="/siswa/riwayat" element={<RiwayatNilai />} />
               </>
             )}
 

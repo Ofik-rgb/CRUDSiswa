@@ -31,7 +31,7 @@ Kepsek.belongsTo(User, { foreignKey: 'userId' });
 Kelas.hasMany(Siswa, { 
     foreignKey: 'id_kelas', 
     as: 'DaftarSiswa',
-    onDelete: 'SET NULL' 
+    onDelete: 'SET NULL' // Siswa tidak ikut terhapus jika kelas dihapus, melainkan diset jadi NULL (Siswa tanpa kelas)
 });
 Siswa.belongsTo(Kelas, { 
     foreignKey: 'id_kelas', 
@@ -42,14 +42,12 @@ Siswa.belongsTo(Kelas, {
 // ==========================================
 // 3. RELASI KELAS & WALI KELAS (One-to-Many)
 // ==========================================
-// Di models/index.js bagian relasi Kelas & Wali Kelas
 Guru.hasMany(Kelas, { 
     foreignKey: 'id_wali_kelas', 
     as: 'KelasWali',
-    onDelete: 'SET NULL', // <-- Tambahkan ini
+    onDelete: 'SET NULL', 
     hooks: true 
 });
-
 Kelas.belongsTo(Guru, { 
     foreignKey: 'id_wali_kelas', 
     as: 'WaliKelas' 
@@ -60,14 +58,14 @@ Kelas.belongsTo(Guru, {
 // 4. RELASI PENUGASAN GURU (Junction Table)
 // ==========================================
 PenugasanGuru.belongsTo(Kelas, { foreignKey: 'id_kelas' });
-Kelas.hasMany(PenugasanGuru, { foreignKey: 'id_kelas', as: 'Penugasan' });
+// 🎯 DITAMBAHKAN ON DELETE CASCADE: Jika kelas dihapus, plot mengajar guru di kelas itu ikut terhapus
+Kelas.hasMany(PenugasanGuru, { foreignKey: 'id_kelas', as: 'Penugasan', onDelete: 'CASCADE' });
 
-// Tambahkan onDelete: 'CASCADE' di sini
 PenugasanGuru.belongsTo(Guru, { foreignKey: 'id_guru', as: 'Guru' });
 Guru.hasMany(PenugasanGuru, { 
     foreignKey: 'id_guru', 
     as: 'Penugasan', 
-    onDelete: 'CASCADE' // Jika Guru dihapus, data "dia mengajar apa" akan ikut hilang
+    onDelete: 'CASCADE' 
 });
 
 PenugasanGuru.belongsTo(MataPelajaran, { foreignKey: 'id_mapel', as: 'MataPelajaran' });
@@ -81,7 +79,8 @@ Nilai.belongsTo(Siswa, { foreignKey: 'id_siswa', as: 'Siswa' });
 Siswa.hasMany(Nilai, { foreignKey: 'id_siswa', as: 'DaftarNilai' });
 
 Nilai.belongsTo(Kelas, { foreignKey: 'id_kelas', as: 'Kelas' });
-Kelas.hasMany(Nilai, { foreignKey: 'id_kelas' });
+// 🎯 KUNCI PERBAIKAN: Menambahkan onDelete: 'CASCADE' pada relasi Kelas -> Nilai
+Kelas.hasMany(Nilai, { foreignKey: 'id_kelas', onDelete: 'CASCADE', hooks: true });
 
 Nilai.belongsTo(MataPelajaran, { foreignKey: 'id_mapel', as: 'MataPelajaran' });
 MataPelajaran.hasMany(Nilai, { foreignKey: 'id_mapel' });

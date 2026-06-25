@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Users, ArrowRight, Save, ShieldCheck, AlertCircle, CheckCircle, XCircle, Eye, X } from 'lucide-react';
+import { Users, ArrowRight, Save, ShieldCheck, AlertCircle, CheckCircle, Eye, X, GraduationCap } from 'lucide-react';
 
 const KenaikanKelas = () => {
     const [kelasList, setKelasList] = useState([]);
@@ -9,6 +9,7 @@ const KenaikanKelas = () => {
     const [kelasAsal, setKelasAsal] = useState('');
     const [kelasTujuan, setKelasTujuan] = useState('');
     const [selectedSiswa, setSelectedSiswa] = useState([]);
+    const [modeKoreksi, setModeKoreksi] = useState(false); // 🎯 STATE BARU UNTUK KOREKSI DATA
     
     // State untuk Modal Transkrip Detail
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -27,12 +28,21 @@ const KenaikanKelas = () => {
         return match ? parseInt(match[0]) : 0;
     };
 
-    // 1. Ambil Data Kelas
+    // 1. Ambil Data Kelas + 🎯 LOGIKA SORTING PINTAR ALFANUMERIK
     useEffect(() => {
         const fetchKelas = async () => {
             try {
                 const res = await axios.get('http://localhost:5000/api/kelas', { headers: { Authorization: `Bearer ${token}` } });
-                setKelasList(res.data);
+                
+                // Urutkan kelas berdasarkan abjad & angka (E.g. Kelas 1A, Kelas 1B, Kelas 2A...)
+                const kelasTersortir = res.data.sort((a, b) => {
+                    return a.nama_kelas.localeCompare(b.nama_kelas, undefined, {
+                        numeric: true,
+                        sensitivity: 'base'
+                    });
+                });
+                
+                setKelasList(kelasTersortir);
             } catch (error) { console.error("Gagal memuat kelas"); }
         };
         fetchKelas();
@@ -76,35 +86,60 @@ const KenaikanKelas = () => {
         }
     };
 
-    // 3. Handle Checkbox & Eksekusi Kenaikan
+    // 3. Handle Checkbox & Eksekusi Kenaikan / Kelulusan
     const handleCheck = (id) => setSelectedSiswa(prev => prev.includes(id) ? prev.filter(sId => sId !== id) : [...prev, id]);
     const handleCheckAll = () => selectedSiswa.length === siswaList.length ? setSelectedSiswa([]) : setSelectedSiswa(siswaList.map(s => s.id));
 
+    // --- LOGIKA UTAMA SINKRONISASI TUJUAN ---
+    const kelasAsalObj = kelasList.find(k => k.id === parseInt(kelasAsal));
+    const levelAsal = getGradeLevel(kelasAsalObj?.nama_kelas);
+    const isKelas6 = levelAsal === 6; // 🎯 DETEKSI JIKA KELAS 6
+
     const handleProses = async () => {
         if (selectedSiswa.length === 0) return alert("Pilih minimal 1 siswa!");
-        if (!kelasTujuan) return alert("Pilih kelas tujuan terlebih dahulu!");
-        if (!window.confirm(`Yakin menaikkan ${selectedSiswa.length} siswa? (Yg tidak dicentang otomatis tinggal kelas).`)) return;
+        if (!isKelas6 && !kelasTujuan && !modeKoreksi) return alert("Pilih kelas tujuan terlebih dahulu!");
+        if (modeKoreksi && !kelasTujuan) return alert("Pilih kelas koreksi terlebih dahulu!");
+        
+        let teksKonfirmasi = `Yakin menaikkan ${selectedSiswa.length} siswa?\n(Siswa yang tidak dicentang otomatis tinggal kelas).`;
+        
+        if (modeKoreksi) {
+            teksKonfirmasi = `⚠️ PERINGATAN KOREKSI DATA CRITICAL!\n\nApakah Anda yakin ingin melakukan re-undo / koreksi kelas secara massal untuk ${selectedSiswa.length} siswa terpilih ke kelas tujuan baru?`;
+        } else if (isKelas6) {
+            teksKonfirmasi = `Yakin meluluskan ${selectedSiswa.length} siswa kelas 6?\n(Siswa yang tidak dicentang otomatis tinggal kelas).`;
+        }
+
+        if (!window.confirm(teksKonfirmasi)) return;
 
         setIsLoading(true); setMessage('');
         try {
-            const res = await axios.put('http://localhost:5000/api/admin/promosi-kelas', 
-                { siswaIds: selectedSiswa, targetKelasId: parseInt(kelasTujuan) },
-                { headers: { Authorization: `Bearer ${token}` } }
-            );
+            const payload = modeKoreksi
+                ? { siswaIds: selectedSiswa, targetKelasId: parseInt(kelasTujuan), statusBaru: 'Aktif' }
+                : isKelas6 
+                    ? { siswaIds: selectedSiswa, targetKelasId: null, statusBaru: 'Lulus' }
+                    : { siswaIds: selectedSiswa, targetKelasId: parseInt(kelasTujuan), statusBaru: 'Aktif' };
+
+            const res = await axios.put('http://localhost:5000/api/admin/promosi-kelas', payload, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            
             setMessage(res.data.message);
             setSiswaList(prev => prev.filter(s => !selectedSiswa.includes(s.id)));
-            setSelectedSiswa([]); setKelasTujuan('');
-        } catch (error) { setMessage(error.response?.data?.message || "Terjadi kesalahan."); } 
-        finally { setIsLoading(false); }
+            setSelectedSiswa([]); 
+            setKelasTujuan('');
+            setModeKoreksi(false); 
+        } catch (error) { 
+            setMessage(error.response?.data?.message || "Terjadi kesalahan."); 
+        } finally { 
+            setIsLoading(false); 
+        }
     };
 
-    // --- LOGIKA FILTER KELAS TUJUAN (Hanya boleh naik) ---
-    const kelasAsalObj = kelasList.find(k => k.id === parseInt(kelasAsal));
-    const levelAsal = getGradeLevel(kelasAsalObj?.nama_kelas);
-
+    // Filter Opsi Kelas Tujuan (Adaptif Berdasarkan Status Mode Koreksi)
     const opsiKelasTujuan = kelasList.filter(k => {
+        if (modeKoreksi) {
+            return k.id !== parseInt(kelasAsal);
+        }
         const levelTujuan = getGradeLevel(k.nama_kelas);
-        // Kelas tujuan HARUS lebih tinggi dari kelas asal
         return levelTujuan > levelAsal; 
     });
 
@@ -113,41 +148,89 @@ const KenaikanKelas = () => {
             <div className="mb-8">
                 <h1 className="text-3xl font-extrabold text-gray-900 flex items-center gap-3">
                     <Users size={32} className="text-indigo-600" />
-                    Proses Kenaikan Kelas
+                    Proses Kenaikan Kelas & Kelulusan
                 </h1>
-                <p className="text-gray-500 mt-1">Evaluasi akademik mendalam dan pindahkan siswa ke jenjang berikutnya.</p>
+                <p className="text-gray-500 mt-1">Evaluasi akademik mendalam dan pindahkan siswa ke jenjang berikutnya atau kelulusan alumni.</p>
             </div>
 
             {message && <div className="bg-green-50 text-green-800 p-4 rounded-xl mb-6 font-bold flex items-center gap-2"><ShieldCheck size={20} /> {message}</div>}
 
             {/* Panel Kontrol */}
-            <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 mb-8 flex flex-col md:flex-row items-center justify-between gap-6">
-                <div className="w-full md:w-1/3">
-                    <label className="block text-sm font-bold text-gray-700 mb-2">Pilih Kelas Saat Ini</label>
-                    <select value={kelasAsal} onChange={(e) => { setKelasAsal(e.target.value); setKelasTujuan(''); }} className="w-full p-3 bg-gray-50 border rounded-xl font-semibold outline-none">
-                        <option value="">-- Pilih Kelas --</option>
-                        {kelasList.map(k => <option key={k.id} value={k.id}>{k.nama_kelas}</option>)}
-                    </select>
+            <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 mb-8 flex flex-col gap-4">
+                
+                {/* HEADER SWITCH MODE KOREKSI DARURAT */}
+                <div className="flex items-center justify-end">
+                    <label className="inline-flex items-center gap-2 cursor-pointer bg-amber-50 text-amber-800 hover:bg-red-50 hover:text-red-800 transition-colors px-4 py-1.5 rounded-xl border border-amber-100 text-xs font-bold shadow-sm select-none">
+                        <input 
+                            type="checkbox" 
+                            checked={modeKoreksi} 
+                            onChange={(e) => {
+                                setModeKoreksi(e.target.checked);
+                                setKelasTujuan('');
+                            }} 
+                            className="w-4 h-4 text-red-600 rounded focus:ring-red-500"
+                        />
+                        ⚠️ AKTIFKAN MODE KOREKSI DATA (SALAH INPUT KENAIKAN)
+                    </label>
                 </div>
 
-                <div className="hidden md:flex flex-col items-center justify-center text-gray-300 px-4">
-                    <ArrowRight size={32} />
-                    <span className="text-xs font-bold uppercase mt-1 tracking-widest">Dipindah Ke</span>
-                </div>
+                <div className="flex flex-col md:flex-row items-center justify-between gap-6">
+                    <div className="w-full md:w-1/3">
+                        <label className="block text-sm font-bold text-gray-700 mb-2">Pilih Kelas Saat Ini</label>
+                        <select value={kelasAsal} onChange={(e) => { setKelasAsal(e.target.value); setKelasTujuan(''); }} className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl font-semibold outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="">-- Pilih Kelas --</option>
+                            {kelasList.map(k => <option key={k.id} value={k.id}>{k.nama_kelas}</option>)}
+                        </select>
+                    </div>
 
-                <div className="w-full md:w-1/3">
-                    <label className="block text-sm font-bold text-gray-700 mb-2">Pilih Jenjang Selanjutnya</label>
-                    <select value={kelasTujuan} onChange={(e) => setKelasTujuan(e.target.value)} disabled={!kelasAsal} className="w-full p-3 bg-indigo-50 border-indigo-200 text-indigo-900 font-bold rounded-xl outline-none disabled:opacity-50">
-                        <option value="">-- Tentukan Kelas --</option>
-                        {opsiKelasTujuan.length === 0 && kelasAsal && <option disabled>Tingkat Tertinggi (Pilih Lulus)</option>}
-                        {opsiKelasTujuan.map(k => <option key={k.id} value={k.id}>{k.nama_kelas}</option>)}
-                    </select>
-                </div>
+                    <div className="hidden md:flex flex-col items-center justify-center text-gray-300 px-4">
+                        <ArrowRight size={32} />
+                        <span className={`text-xs font-bold uppercase mt-1 tracking-widest ${modeKoreksi ? 'text-red-500 font-black animate-pulse' : 'text-gray-400'}`}>
+                            {modeKoreksi ? 'Dikoreksi Ke' : 'Dipindah Ke'}
+                        </span>
+                    </div>
 
-                <div className="w-full md:w-1/4 flex items-end h-full">
-                    <button onClick={handleProses} disabled={isLoading || selectedSiswa.length === 0 || !kelasTujuan} className={`w-full py-3.5 rounded-xl font-bold flex items-center justify-center gap-2 transition-all ${isLoading || selectedSiswa.length === 0 || !kelasTujuan ? 'bg-gray-200 text-gray-400' : 'bg-indigo-600 text-white hover:bg-indigo-700 hover:-translate-y-0.5'}`}>
-                        <Save size={20} /> Naik Kelas
-                    </button>
+                    <div className="w-full md:w-1/3">
+                        <label className="block text-sm font-bold text-gray-700 mb-2">Pilih Jenjang Selanjutnya</label>
+                        {isKelas6 && !modeKoreksi ? (
+                            <div className="w-full p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold rounded-xl flex items-center justify-center gap-2 font-mono uppercase text-sm">
+                                <GraduationCap size={18}/> Alumni / Lulus Sekolah
+                            </div>
+                        ) : (
+                            <select 
+                                value={kelasTujuan} 
+                                onChange={(e) => setKelasTujuan(e.target.value)} 
+                                disabled={!kelasAsal} 
+                                className={`w-full p-3 border font-bold rounded-xl outline-none focus:ring-2 disabled:opacity-50 transition-all ${
+                                    modeKoreksi 
+                                        ? 'bg-red-50 border-red-200 text-red-900 focus:ring-red-500' 
+                                        : 'bg-indigo-50 border-indigo-200 text-indigo-900 focus:ring-indigo-500'
+                                }`}
+                            >
+                                <option value="">-- Tentukan Kelas --</option>
+                                {opsiKelasTujuan.map(k => <option key={k.id} value={k.id}>{k.nama_kelas}</option>)}
+                            </select>
+                        )}
+                    </div>
+
+                    <div className="w-full md:w-1/4 flex items-end h-full">
+                        <button 
+                            onClick={handleProses} 
+                            disabled={isLoading || selectedSiswa.length === 0 || (!isKelas6 && !kelasTujuan && !modeKoreksi) || (modeKoreksi && !kelasTujuan)} 
+                            className={`w-full py-3.5 rounded-xl font-bold flex items-center justify-center gap-2 transition-all ${
+                                isLoading || selectedSiswa.length === 0 || (!isKelas6 && !kelasTujuan && !modeKoreksi) || (modeKoreksi && !kelasTujuan)
+                                    ? 'bg-gray-200 text-gray-400 cursor-not-allowed' 
+                                    : modeKoreksi 
+                                        ? 'bg-red-600 text-white hover:bg-red-700 hover:-translate-y-0.5 shadow-md shadow-red-200'
+                                        : isKelas6 
+                                            ? 'bg-emerald-600 text-white hover:bg-emerald-700 hover:-translate-y-0.5 shadow-md shadow-emerald-200' 
+                                            : 'bg-indigo-600 text-white hover:bg-indigo-700 hover:-translate-y-0.5 shadow-md shadow-indigo-200'
+                            }`}
+                        >
+                            {modeKoreksi ? <AlertCircle size={20} /> : isKelas6 ? <GraduationCap size={20} /> : <Save size={20} />}
+                            {modeKoreksi ? 'Koreksi Pindah Kelas' : isKelas6 ? 'Proses Kelulusan' : 'Naik Kelas'}
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -180,7 +263,6 @@ const KenaikanKelas = () => {
                                                 <p className="font-bold text-gray-900">{siswa.name}</p>
                                                 <p className="font-mono text-xs text-gray-500">{siswa.nisn}</p>
                                             </td>
-                                            {/* RATA-RATA */}
                                             <td className="px-6 py-4 text-center font-black text-lg text-gray-800">{siswa.rata_rata || '-'}</td>
                                             <td className="px-6 py-4 text-center">
                                                 {siswa.total_mapel === 0 ? <span className="text-gray-400 text-xs">Kosong</span> : 
@@ -188,8 +270,13 @@ const KenaikanKelas = () => {
                                                  <span className="text-green-600 text-xs font-bold">Semua Tuntas</span>}
                                             </td>
                                             <td className="px-6 py-4">
-                                                {isLayak ? <span className="inline-flex items-center gap-1.5 text-green-700 font-bold text-sm"><CheckCircle size={16}/> Layak Naik</span> :
-                                                 <span className="inline-flex items-center gap-1.5 text-yellow-700 font-bold text-sm"><AlertCircle size={16}/> Tinjau Ulang</span>}
+                                                {isLayak ? (
+                                                    <span className={`inline-flex items-center gap-1.5 font-bold text-sm ${isKelas6 ? 'text-emerald-700' : 'text-green-700'}`}>
+                                                        <CheckCircle size={16}/> {isKelas6 ? 'Siap Lulus' : 'Layak Naik'}
+                                                    </span>
+                                                ) : (
+                                                    <span className="inline-flex items-center gap-1.5 text-yellow-700 font-bold text-sm"><AlertCircle size={16}/> Tinjau Ulang</span>
+                                                )}
                                             </td>
                                             <td className="px-6 py-4 text-center">
                                                 <button onClick={() => openDetailModal(siswa)} className="p-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-600 hover:text-white transition" title="Lihat Detail Transkrip">
@@ -205,13 +292,10 @@ const KenaikanKelas = () => {
                 </div>
             )}
 
-            {/* ================================================== */}
-            {/* MODAL TRANSKRIP DETAIL NILAI SISWA                 */}
-            {/* ================================================== */}
+            {/* MODAL TRANSKRIP DETAIL NILAI SISWA */}
             {isModalOpen && activeSiswa && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/70 backdrop-blur-sm animate-fade-in">
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/70 backdrop-blur-sm">
                     <div className="bg-white rounded-3xl w-full max-w-4xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
-                        {/* Header Modal */}
                         <div className="px-6 py-5 border-b border-gray-100 flex justify-between items-center bg-gray-50 shrink-0">
                             <div>
                                 <h3 className="text-xl font-extrabold text-gray-900 flex items-center gap-2"><Users size={24} className="text-blue-600"/> Transkrip Nilai Siswa</h3>
@@ -220,7 +304,6 @@ const KenaikanKelas = () => {
                             <button onClick={() => setIsModalOpen(false)} className="p-2 bg-gray-200 text-gray-600 rounded-full hover:bg-red-500 hover:text-white transition"><X size={20} /></button>
                         </div>
                         
-                        {/* Body Modal (Tabel Nilai) - Bisa Di-Scroll */}
                         <div className="p-6 overflow-y-auto bg-white">
                             {isLoadingDetail ? (
                                 <p className="text-center py-10 text-gray-500 font-medium">Mengambil data dari server...</p>
@@ -262,7 +345,6 @@ const KenaikanKelas = () => {
                             )}
                         </div>
 
-                        {/* Footer Modal (Kesimpulan) */}
                         <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex justify-between items-center shrink-0">
                             <div>
                                 <span className="block text-xs font-bold text-gray-400 uppercase">Rata-Rata Keseluruhan</span>

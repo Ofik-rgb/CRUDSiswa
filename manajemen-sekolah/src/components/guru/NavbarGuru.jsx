@@ -5,32 +5,53 @@ import axios from 'axios';
 import useStore from '../../store/useStore';
 
 const NavbarGuru = () => {
-    const [isOpen, setIsOpen] = useState(false); // State untuk Menu Mobile
-    const [openDropdown, setOpenDropdown] = useState(null); // 'siswa' atau 'nilai'
+    const [isOpen, setIsOpen] = useState(false);
+    const [openDropdown, setOpenDropdown] = useState(null);
     const [myClasses, setMyClasses] = useState([]);
-    
+
     const authUser = useStore((state) => state.authUser);
     const logout = useStore((state) => state.logout);
     const location = useLocation();
 
+    // --- FUNGSI PINTAR UNTUK MENCEGAH TEKS DOUBLE KELAS ---
+    const formatNamaKelas = (namaKelas) => {
+        if (!namaKelas) return '';
+        // Jika nama kelas sudah diawali kata "Kelas" (case-insensitive), kembalikan langsung
+        if (/^kelas/i.test(namaKelas.trim())) {
+            return namaKelas;
+        }
+        // Jika belum ada kata "Kelas", tambahkan di depannya
+        return `Kelas ${namaKelas}`;
+    };
+
     // --- FUNGSI AMBIL KELAS YANG DITUGASKAN ---
     useEffect(() => {
         const fetchClasses = async () => {
+            const token = localStorage.getItem('token');
+
+            if (!token || authUser?.role !== 'guru') {
+                return;
+            }
+
             try {
-                const token = localStorage.getItem('token');
                 const res = await axios.get('http://localhost:5000/api/guru/my-classes', {
                     headers: { Authorization: `Bearer ${token}` }
                 });
-                
-                // Debugging: Lihat hasil di console browser (F12)
-                console.log("Daftar Kelas Saya:", res.data);
+
+                console.log("✅ Navbar sukses memuat daftar kelas:", res.data);
                 setMyClasses(res.data);
             } catch (error) {
-                console.error("Navbar gagal memuat kelas:", error);
+                console.error("❌ Navbar gagal memuat kelas:", error.response?.data || error.message);
+                if (error.response?.status === 401) {
+                    localStorage.removeItem('token');
+                }
             }
         };
-        fetchClasses();
-    }, []);
+
+        if (authUser) {
+            fetchClasses();
+        }
+    }, [authUser]);
 
     const isActive = (path) => location.pathname.startsWith(path);
 
@@ -57,15 +78,15 @@ const NavbarGuru = () => {
                         <button className={`flex items-center gap-2 px-4 py-2 rounded-lg transition ${isActive('/guru/siswa') ? 'bg-blue-900/80 text-white' : 'text-blue-200 hover:bg-blue-900/50 hover:text-white'}`}>
                             <Users size={18} /> Data Siswa <ChevronDown size={14} className={`transition-transform ${openDropdown === 'siswa' ? 'rotate-180' : ''}`} />
                         </button>
-                        
+
                         {openDropdown === 'siswa' && (
-                            <div className="absolute top-full left-0 w-48 bg-white rounded-xl shadow-2xl border border-gray-100 py-2 animate-fade-in text-gray-800">
+                            <div className="absolute top-full left-0 w-48 bg-white rounded-xl shadow-2xl border border-gray-100 py-2 text-gray-800 animate-fade-in">
                                 {myClasses.length === 0 ? (
                                     <div className="px-4 py-3 text-sm text-gray-400 italic">Belum ditugaskan</div>
                                 ) : (
                                     myClasses.map((kelas) => (
-                                        <Link key={kelas.id_kelas} to={`/guru/siswa/${kelas.id_kelas}`} className="block px-4 py-2 hover:bg-blue-50 hover:text-blue-600 font-bold transition">
-                                            Kelas {kelas.nama_kelas}
+                                        <Link key={kelas.id_kelas || kelas.id} to={`/guru/siswa/${kelas.id_kelas || kelas.id}`} className="block px-4 py-2 hover:bg-blue-50 hover:text-blue-600 font-bold transition">
+                                            {formatNamaKelas(kelas.nama_kelas)}
                                         </Link>
                                     ))
                                 )}
@@ -78,15 +99,16 @@ const NavbarGuru = () => {
                         <button className={`flex items-center gap-2 px-4 py-2 rounded-lg transition ${isActive('/guru/input-nilai') ? 'bg-blue-900/80 text-white' : 'text-blue-200 hover:bg-blue-900/50 hover:text-white'}`}>
                             <FileEdit size={18} /> Input Nilai <ChevronDown size={14} className={`transition-transform ${openDropdown === 'nilai' ? 'rotate-180' : ''}`} />
                         </button>
-                        
+
                         {openDropdown === 'nilai' && (
-                            <div className="absolute top-full left-0 w-48 bg-white rounded-xl shadow-2xl border border-gray-100 py-2 animate-fade-in text-gray-800">
+                            <div className="absolute top-full left-0 w-48 bg-white rounded-xl shadow-2xl border border-gray-100 py-2 text-gray-800 animate-fade-in">
                                 {myClasses.length === 0 ? (
                                     <div className="px-4 py-3 text-sm text-gray-400 italic">Belum ditugaskan</div>
                                 ) : (
                                     myClasses.map((kelas) => (
-                                        <Link key={kelas.id_kelas} to={`/guru/input-nilai/${kelas.id_kelas}`} className="block px-4 py-2 hover:bg-blue-50 hover:text-blue-600 font-bold transition">
-                                            Nilai Kelas {kelas.nama_kelas}
+                                        <Link key={kelas.id_kelas || kelas.id} to={`/guru/input-nilai/${kelas.id_kelas || kelas.id}`} className="block px-4 py-2 hover:bg-blue-50 hover:text-blue-600 font-bold transition">
+                                            {/* 🎯 Jika ingin menggunakan prefiks kata "Nilai", silakan panggil fungsi pintar ini */}
+                                            Nilai {formatNamaKelas(kelas.nama_kelas)}
                                         </Link>
                                     ))
                                 )}
@@ -97,8 +119,6 @@ const NavbarGuru = () => {
 
                 {/* --- PROFIL & LOGOUT --- */}
                 <div className="flex items-center gap-4 border-l border-blue-800 pl-4">
-                    
-                    {/* Tombol Profil */}
                     <Link to="/guru/profil" className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition group">
                         <div className="bg-blue-200 text-blue-900 font-bold rounded-full w-9 h-9 flex items-center justify-center uppercase group-hover:bg-white transition-colors">
                             {authUser?.name?.substring(0, 2) || 'GR'}
@@ -109,11 +129,11 @@ const NavbarGuru = () => {
                         </div>
                     </Link>
 
-                    {/* Logout */}
+                    {/* Tombol Logout Resmi */}
                     <button onClick={logout} className="p-2.5 rounded-xl bg-red-950/50 text-red-300 hover:bg-red-900 hover:text-white transition" title="Keluar">
                         <LogOut size={18} />
                     </button>
-                    
+
                     {/* Hamburger Mobile */}
                     <button onClick={() => setIsOpen(!isOpen)} className="md:hidden p-2 text-blue-200 hover:text-white">
                         {isOpen ? <X size={24} /> : <Menu size={24} />}
@@ -121,15 +141,26 @@ const NavbarGuru = () => {
                 </div>
             </div>
 
-            {/* --- MENU MOBILE (Tampil saat isOpen true) --- */}
+            {/* --- MENU MOBILE --- */}
             {isOpen && (
-                <div className="md:hidden bg-blue-900 border-t border-blue-800 p-4 space-y-3 animate-fade-in-up">
-                    <Link to="/guru/dashboard" className="block px-4 py-2 hover:bg-blue-800 rounded-lg">Dashboard</Link>
+                <div className="md:hidden bg-blue-900 border-t border-blue-800 p-4 space-y-3">
+                    <Link to="/guru/dashboard" onClick={() => setIsOpen(false)} className="block px-4 py-2 hover:bg-blue-800 rounded-lg">Dashboard</Link>
                     <div className="border-t border-blue-800 pt-2">
                         <p className="px-4 text-xs font-bold text-blue-400 uppercase mb-2">Daftar Kelas Siswa</p>
-                        {myClasses.map(kelas => (
-                            <Link key={kelas.id_kelas} to={`/guru/siswa/${kelas.id_kelas}`} className="block px-6 py-2 hover:bg-blue-800 rounded-lg">Kelas {kelas.nama_kelas}</Link>
-                        ))}
+                        {myClasses.length === 0 ? (
+                            <div className="px-4 py-2 text-sm text-blue-300 italic">Belum ada penugasan</div>
+                        ) : (
+                            myClasses.map(kelas => (
+                                <Link
+                                    key={kelas.id_kelas || kelas.id}
+                                    to={`/guru/siswa/${kelas.id_kelas || kelas.id}`}
+                                    onClick={() => setIsOpen(false)}
+                                    className="block px-6 py-2 hover:bg-blue-800 rounded-lg"
+                                >
+                                    {formatNamaKelas(kelas.nama_kelas)}
+                                </Link>
+                            ))
+                        )}
                     </div>
                 </div>
             )}

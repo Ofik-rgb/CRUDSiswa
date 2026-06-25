@@ -42,13 +42,13 @@ const Login = () => {
       style={{ backgroundImage: "url('/bg-sekolah.png')" }} 
     >
       
-      {/* Overlay Gelap Tipis agar background tidak terlalu terang */}
+      {}
       <div className="absolute inset-0 bg-black/40"></div>
 
-      {/* KOTAK LOGIN SOLID */}
+      {}
       <div className="bg-white max-w-md w-full rounded-2xl shadow-2xl overflow-hidden relative z-10 animate-fade-in-up">
         
-        {/* Header Biru Solid */}
+        {}
         <div className="bg-blue-600 p-8 text-center">
           <div className="bg-white p-3 rounded-full inline-block mb-3 shadow-lg">
             <School size={36} className="text-blue-700" />

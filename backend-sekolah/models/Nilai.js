@@ -26,13 +26,12 @@ const Nilai = sequelize.define('Nilai', {
 }, {
   tableName: 'nilai',
   timestamps: false,
-  indexes: [
-    // Indeks unik untuk mencegah duplikasi (dipakai oleh ON DUPLICATE KEY UPDATE)
-    {
-      unique: true,
-      fields: ['id_siswa', 'id_mapel', 'semester']
-    }
-  ]
+ indexes: [
+  {
+    unique: true,
+    fields: ['id_siswa', 'id_mapel', 'semester', 'id_kelas']  // ✅ tambahkan id_kelas
+  }
+]
 });
 
 module.exports = Nilai;

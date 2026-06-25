@@ -55,44 +55,73 @@ const ProfilAdmin = () => {
         }
     };
 
-    // Fungsi Baru: Menghapus foto dari preview
     const handleHapusFoto = () => {
         setFotoPreview(null);
     };
 
-    // --- FUNGSI SIMPAN ---
+    // --- FUNGSI SIMPAN TOTAL - AMAN DARI SEGALAH ERROR ID ---
     const handleSave = async (e) => {
         e.preventDefault();
         setIsLoading(true);
 
         try {
             const token = localStorage.getItem('token');
-            
+            if (!token) {
+                alert("Sesi Anda telah berakhir. Silakan login kembali.");
+                window.location.replace("/login");
+                return;
+            }
+
+            // Gunakan ID apa saja dari state sebagai formalitas URL rute, 
+            // karena backend sekarang sudah pintar membaca ID asli dari Token JWT.
+            const currentUserId = authUser?.id || 1; 
+
             let finalTanggalLahir = formData.tanggal_lahir;
             if (finalTanggalLahir && finalTanggalLahir.includes("T")) {
                 finalTanggalLahir = finalTanggalLahir.split("T")[0]; 
             }
 
             const payloadToSend = {
-                ...formData,
+                name: formData.name,
+                no_wa: formData.no_wa,
+                jenis_kelamin: formData.jenis_kelamin,
                 tanggal_lahir: finalTanggalLahir,
-                foto: fotoPreview // Akan mengirim null jika foto dihapus
+                foto: fotoPreview 
             };
             
-            await axios.put(`http://localhost:5000/api/users/profile/${authUser.id}`, payloadToSend, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
+            if (formData.username.trim() !== authUser?.username) {
+                payloadToSend.username = formData.username.trim();
+            }
+
+            if (formData.password) {
+                payloadToSend.password = formData.password;
+            }
             
+            console.log("🚀 Mengirim pembaruan profil ke server...");
+
+            const response = await axios.put(
+                `http://localhost:5000/api/users/profile/${currentUserId}`, 
+                payloadToSend, 
+                {
+                    headers: { 
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                }
+            );
+            
+            // Sinkronisasi data baru ke global state Zustand
             const updatedUserForState = { ...authUser, ...payloadToSend };
             delete updatedUserForState.password; 
             
             setAuthUser(updatedUserForState); 
-            alert('Profil berhasil diperbarui!');
+            alert(response.data?.message || 'Profil berhasil diperbarui!');
             setFormData(prev => ({ ...prev, password: '' }));
 
         } catch (error) {
-            console.error("Detail Error:", error);
-            alert(error.response?.data?.message || "Terjadi kesalahan sistem.");
+            console.error("❌ Detail Error Lengkap di Frontend:", error);
+            const pesanEror = error.response?.data?.message || "Terjadi kesalahan sistem.";
+            alert(`Gagal Menyimpan: ${pesanEror}`);
         } finally {
             setIsLoading(false);
         }

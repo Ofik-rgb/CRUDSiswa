@@ -54,6 +54,21 @@ const ProfilGuru = () => {
         }
     }, [authUser]);
 
+    // --- FUNGSI SANITASI: HANYA ANGKA MURNI & PEMBATASAN DIGIT ---
+    const handleNumericChange = (e, maxLength) => {
+        const { name, value } = e.target;
+        
+        // Menghapus paksa semua karakter non-angka
+        const numericValue = value.replace(/\D/g, '');
+        
+        if (numericValue.length <= maxLength) {
+            setFormData(prev => ({
+                ...prev,
+                [name]: numericValue
+            }));
+        }
+    };
+
     // --- FUNGSI FOTO ---
     const handleFotoClick = () => fileInputRef.current.click();
 
@@ -67,16 +82,24 @@ const ProfilGuru = () => {
     };
 
     const handleHapusFoto = () => {
-       setFotoPreview(null); // Menghapus dari tampilan dan menyiapkan null untuk disave
+       setFotoPreview(null);
     };
 
-    // --- FUNGSI SIMPAN ---
+    // --- FUNGSI SIMPAN - BYPASS ANTI BUG 404 ID ---
     const handleSave = async (e) => {
         e.preventDefault();
         setIsLoading(true);
 
         try {
             const token = localStorage.getItem('token');
+            if (!token) {
+                alert("Sesi Anda telah berakhir. Silakan login kembali.");
+                window.location.replace("/login");
+                return;
+            }
+
+            const currentUserId = authUser?.id || 1;
+
             let finalTanggalLahir = formData.tanggal_lahir;
             if (finalTanggalLahir && finalTanggalLahir.includes("T")) {
                 finalTanggalLahir = finalTanggalLahir.split("T")[0]; 
@@ -85,18 +108,31 @@ const ProfilGuru = () => {
             const payloadToSend = {
                 ...formData,
                 tanggal_lahir: finalTanggalLahir,
-                foto: fotoPreview // Jika foto dihapus, ini akan bernilai null
+                foto: fotoPreview
             };
+
+            if (formData.username.trim() === authUser?.username) {
+                delete payloadToSend.username;
+            } else {
+                payloadToSend.username = formData.username.trim();
+            }
+
+            if (!formData.password) {
+                delete payloadToSend.password;
+            }
             
-            await axios.put(`http://localhost:5000/api/users/profile/${authUser.id}`, payloadToSend, {
-                headers: { Authorization: `Bearer ${token}` }
+            await axios.put(`http://localhost:5000/api/users/profile/${currentUserId}`, payloadToSend, {
+                headers: { 
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                }
             });
             
             const updatedUserForState = { ...authUser, ...payloadToSend };
             delete updatedUserForState.password; 
             
             setAuthUser(updatedUserForState); 
-            alert('Profil Guru berhasil diperbarui!');
+            alert('Profil Guru berhasil diperbarui secara permanen!');
             setFormData(prev => ({ ...prev, password: '' }));
 
         } catch (error) {
@@ -125,7 +161,6 @@ const ProfilGuru = () => {
                     {/* --- KOLOM KIRI (FOTO & IDENTITAS STATIS) --- */}
                     <div className="w-full md:w-1/3 bg-gray-50/50 p-8 flex flex-col items-center justify-start border-b md:border-b-0 md:border-r border-gray-100">
                         
-                        {/* Area Klik Foto */}
                         <div className="relative group cursor-pointer mt-4" onClick={handleFotoClick}>
                             {fotoPreview ? (
                                 <img src={fotoPreview} alt="Profil" className="w-40 h-40 rounded-full object-cover shadow-md border-4 border-white bg-white" />
@@ -135,7 +170,6 @@ const ProfilGuru = () => {
                                 </div>
                             )}
                             
-                            {/* Overlay Hitam saat di hover */}
                             <div className="absolute inset-0 bg-black/40 rounded-full flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                                 <Camera size={32} className="text-white mb-1" />
                                 <span className="text-white text-xs font-semibold">Ubah Foto</span>
@@ -143,7 +177,6 @@ const ProfilGuru = () => {
                             <input type="file" accept="image/*" className="hidden" ref={fileInputRef} onChange={handleFotoChange} />
                         </div>
 
-                        {/* TOMBOL HAPUS FOTO */}
                         {fotoPreview && (
                             <button 
                                 onClick={handleHapusFoto} 
@@ -153,10 +186,9 @@ const ProfilGuru = () => {
                             </button>
                         )}
 
-                        {/* Ringkasan Profil */}
                         <div className="mt-6 text-center w-full">
                             <h3 className="font-bold text-xl text-gray-900">{formData.name || 'Nama Belum Diisi'}</h3>
-                            <p className="text-sm text-gray-500 font-mono mt-1">{formData.nuptk || 'NUPTK: -'}</p>
+                            <p className="text-sm text-gray-500 font-mono mt-1">{formData.nuptk ? `NUPTK: ${formData.nuptk}` : 'NUPTK: -'}</p>
                             <span className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-emerald-100 text-emerald-800 rounded-full text-xs font-bold mt-4 uppercase tracking-wider border border-emerald-200">
                                 <BookOpen size={14} /> Tenaga Pendidik
                             </span>
@@ -169,6 +201,7 @@ const ProfilGuru = () => {
                         {/* NAVIGASI TAB */}
                         <div className="flex border-b border-gray-200 px-8 pt-6">
                             <button 
+                                type="button"
                                 onClick={() => setActiveTab('akun')}
                                 className={`flex items-center gap-2 pb-4 px-4 font-semibold transition-colors border-b-2 ${
                                     activeTab === 'akun' ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-blue-600'
@@ -177,6 +210,7 @@ const ProfilGuru = () => {
                                 <User size={18} /> Akun & Kontak
                             </button>
                             <button 
+                                type="button"
                                 onClick={() => setActiveTab('akademik')}
                                 className={`flex items-center gap-2 pb-4 px-4 font-semibold transition-colors border-b-2 ${
                                     activeTab === 'akademik' ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-blue-600'
@@ -239,15 +273,37 @@ const ProfilGuru = () => {
                             {activeTab === 'akademik' && (
                                 <div className="space-y-6 animate-fade-in-up">
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                                        {/* FIELD NUPTK MANDIRI */}
                                         <div>
                                             <label className="block text-sm font-semibold text-gray-700 mb-2">NUPTK (Nomor Unik Pendidik)</label>
-                                            <input type="text" placeholder="16 Digit NUPTK" className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
-                                                value={formData.nuptk} onChange={(e) => setFormData({...formData, nuptk: e.target.value})} />
+                                            <input 
+                                                type="text" 
+                                                name="nuptk"
+                                                placeholder="16 Digit NUPTK Resmi (Angka)" 
+                                                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+                                                value={formData.nuptk} 
+                                                onChange={(e) => handleNumericChange(e, 16)} 
+                                                maxLength={16}
+                                            />
+                                            {formData.nuptk && formData.nuptk.length < 16 && (
+                                                <p className="text-xs text-amber-600 mt-1 font-medium">NUPTK harus tepat 16 digit (Kurang {16 - formData.nuptk.length} angka)</p>
+                                            )}
                                         </div>
+                                        {/* FIELD NIP MANDIRI */}
                                         <div>
                                             <label className="block text-sm font-semibold text-gray-700 mb-2">NIP / NIY</label>
-                                            <input type="text" placeholder="Kosongkan jika tidak ada" className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
-                                                value={formData.nip} onChange={(e) => setFormData({...formData, nip: e.target.value})} />
+                                            <input 
+                                                type="text" 
+                                                name="nip"
+                                                placeholder="18 Digit NIP PNS Resmi (Angka)" 
+                                                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+                                                value={formData.nip} 
+                                                onChange={(e) => handleNumericChange(e, 18)} 
+                                                maxLength={18}
+                                            />
+                                            {formData.nip && formData.nip.length > 0 && formData.nip.length < 18 && (
+                                                <p className="text-xs text-amber-600 mt-1 font-medium">NIP PNS umumnya memiliki struktur 18 digit resmi</p>
+                                            )}
                                         </div>
                                     </div>
 
@@ -279,12 +335,12 @@ const ProfilGuru = () => {
                                 </div>
                             )}
 
-                            {/* TOMBOL SIMPAN (Global untuk semua tab) */}
+                            {/* TOMBOL SIMPAN */}
                             <div className="pt-6 mt-6 border-t border-gray-100 flex justify-end">
                                 <button 
                                     type="submit" disabled={isLoading}
                                     className={`px-8 py-3 rounded-xl font-bold flex items-center gap-2 shadow-md transition-all ${
-                                        isLoading ? 'bg-blue-400' : 'bg-blue-600 hover:bg-blue-700 text-white'
+                                        isLoading ? 'bg-blue-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 text-white hover:-translate-y-0.5'
                                     }`}
                                 >
                                     <Save size={20} />

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { GraduationCap, Home, BookOpen, LogOut, Menu, X } from 'lucide-react';
+import { GraduationCap, Home, BookOpen, History, LogOut, Menu, X } from 'lucide-react'; // 🎯 Tambah History
 import useStore from '../../store/useStore';
 
 const NavbarSiswa = () => {
@@ -30,7 +30,12 @@ const NavbarSiswa = () => {
                     </Link>
 
                     <Link to="/siswa/khs" className={`flex items-center gap-2 px-4 py-2 rounded-lg transition ${isActive('/siswa/khs') ? 'bg-blue-900/80 text-white' : 'text-blue-200 hover:bg-blue-900/50 hover:text-white'}`}>
-                        <BookOpen size={18} /> Nilai (KHS)
+                        <BookOpen size={18} /> Nilai Akun (KHS)
+                    </Link>
+
+                    {/* 🎯 MENU BARU: RIWAYAT NILAI TRANSKRIP */}
+                    <Link to="/siswa/riwayat" className={`flex items-center gap-2 px-4 py-2 rounded-lg transition ${isActive('/siswa/riwayat') ? 'bg-blue-900/80 text-white' : 'text-blue-200 hover:bg-blue-900/50 hover:text-white'}`}>
+                        <History size={18} /> Riwayat Nilai
                     </Link>
                 </div>
 
@@ -65,6 +70,8 @@ const NavbarSiswa = () => {
                 <div className="md:hidden bg-blue-900/95 border-t border-blue-800 px-4 py-4 space-y-2 animate-fade-in">
                     <Link to="/siswa/dashboard" onClick={() => setIsOpen(false)} className={`block px-4 py-3 rounded-xl font-bold ${location.pathname === '/siswa/dashboard' ? 'bg-blue-800 text-white' : 'text-blue-200 hover:bg-blue-800'}`}>Dashboard</Link>
                     <Link to="/siswa/khs" onClick={() => setIsOpen(false)} className={`block px-4 py-3 rounded-xl font-bold ${isActive('/siswa/khs') ? 'bg-blue-800 text-white' : 'text-blue-200 hover:bg-blue-800'}`}>Nilai (KHS)</Link>
+                    {/* Menu Mobile Baru */}
+                    <Link to="/siswa/riwayat" onClick={() => setIsOpen(false)} className={`block px-4 py-3 rounded-xl font-bold ${isActive('/siswa/riwayat') ? 'bg-blue-800 text-white' : 'text-blue-200 hover:bg-blue-800'}`}>Riwayat Nilai</Link>
                     <Link to="/siswa/profil" onClick={() => setIsOpen(false)} className={`block px-4 py-3 rounded-xl font-bold ${isActive('/siswa/profil') ? 'bg-blue-800 text-white' : 'text-blue-200 hover:bg-blue-800'}`}>Pengaturan Profil</Link>
                 </div>
             )}

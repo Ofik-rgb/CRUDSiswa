@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Users, Plus, Edit, Trash2, X, Save, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { Users, Plus, Edit, Trash2, X, Save, RefreshCw, Search, ShieldCheck, AlertCircle } from 'lucide-react';
 
 const KelolaKepsek = () => {
     const [kepsekList, setKepsekList] = useState([]);
@@ -17,6 +17,9 @@ const KelolaKepsek = () => {
         password: "" 
     });
 
+    // 🎯 STATE PERINGATAN NIP REAL-TIME
+    const [nipError, setNipError] = useState("");
+
     const fetchData = async () => {
         setIsLoading(true);
         try {
@@ -24,7 +27,6 @@ const KelolaKepsek = () => {
             const res = await axios.get('http://localhost:5000/api/users', { 
                 headers: { Authorization: `Bearer ${token}` } 
             });
-            // Filter hanya role kepsek
             setKepsekList(res.data.filter(u => u.role === 'kepsek'));
         } catch (error) {
             console.error("Gagal menarik data kepsek:", error);
@@ -35,14 +37,35 @@ const KelolaKepsek = () => {
 
     useEffect(() => { fetchData(); }, []);
 
+    // 🎯 HANDLER KHUSUS VALIDASI NIP: Hanya angka murni, maksimal 18 digit
+    const handleNipChange = (e) => {
+        const val = e.target.value;
+        
+        // Tolak jika input mengandung karakter selain angka
+        if (val !== "" && !/^\d+$/.test(val)) return;
+        // Kunci input maksimal di 18 digit angka standar NIP nasional
+        if (val.length > 18) return;
+
+        setFormData({ ...formData, username: val });
+
+        // Evaluasi panjang digit secara real-time
+        if (val.length > 0 && val.length < 18) {
+            setNipError("NIP wajib berisi tepat 18 digit angka!");
+        } else {
+            setNipError("");
+        }
+    };
+
     const openAddModal = () => {
         setIsEditMode(false);
+        setNipError("");
         setFormData({ id: null, name: "", username: "", no_wa: "", password: "" });
         setIsModalOpen(true);
     };
 
     const openEditModal = (kepsek) => {
         setIsEditMode(true);
+        setNipError("");
         setFormData({
             id: kepsek.id,
             name: kepsek.name,
@@ -55,15 +78,35 @@ const KelolaKepsek = () => {
 
     const handleSimpan = async (e) => {
         e.preventDefault();
+
+        // Blokir aksi simpan jika NIP tidak tepat 18 digit saat mode Tambah Baru
+        if (!isEditMode && formData.username.length !== 18) {
+            setNipError("Data ditolak! Pastikan NIP sudah tepat 18 digit.");
+            return;
+        }
+
         try {
             const token = localStorage.getItem('token');
             const headers = { Authorization: `Bearer ${token}` };
 
+            const payload = {
+                username: formData.username ? formData.username.trim() : "",
+                name: formData.name,
+                no_wa: formData.no_wa,
+                role: 'kepsek'
+            };
+
+            // Hanya sertakan password jika diisi (penting untuk mode edit)
+            if (formData.password) {
+                payload.password = formData.password;
+            }
+
             if (isEditMode) {
-                await axios.put(`http://localhost:5000/api/users/${formData.id}`, formData, { headers });
+                await axios.put(`http://localhost:5000/api/users/${formData.id}`, payload, { headers });
                 alert("Data Pimpinan berhasil diperbarui!");
             } else {
-                const payload = { ...formData, role: 'kepsek' };
+                if (!formData.password) return alert("Password wajib diisi untuk pengguna baru!");
+                payload.password = formData.password;
                 await axios.post('http://localhost:5000/api/users', payload, { headers });
                 alert("Akun Pimpinan baru berhasil ditambahkan!");
             }
@@ -162,7 +205,22 @@ const KelolaKepsek = () => {
                                 </div>
                                 <div>
                                     <label className="block text-sm font-bold text-gray-700 mb-2">NIP / Username Login</label>
-                                    <input type="text" required disabled={isEditMode} className="w-full px-4 py-2.5 border rounded-xl outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-gray-100" value={formData.username} onChange={(e) => setFormData({...formData, username: e.target.value})} />
+                                    <input 
+                                        type="text" 
+                                        required 
+                                        disabled={isEditMode} 
+                                        placeholder="Harus 18 digit angka"
+                                        className={`w-full px-4 py-2.5 border rounded-xl outline-none transition-all focus:ring-2 disabled:bg-gray-100 ${
+                                            nipError ? 'border-red-500 bg-red-50/20 focus:ring-red-500' : 'border-gray-200 focus:ring-amber-500'
+                                        }`} 
+                                        value={formData.username} 
+                                        onChange={handleNipChange} 
+                                    />
+                                    {nipError && (
+                                        <p className="mt-1.5 text-xs font-semibold text-red-500 flex items-center gap-1">
+                                            <AlertCircle size={12} /> {nipError} ({formData.username.length}/18)
+                                        </p>
+                                    )}
                                 </div>
                                 <div>
                                     <label className="block text-sm font-bold text-gray-700 mb-2">Nomor WhatsApp</label>
@@ -170,12 +228,18 @@ const KelolaKepsek = () => {
                                 </div>
                                 <div>
                                     <label className="block text-sm font-bold text-gray-700 mb-2">Password {isEditMode && <span className="text-amber-600 font-normal text-xs">(Kosongkan jika tidak ingin diubah)</span>}</label>
-                                    <input type="password" required={!isEditMode} className="w-full px-4 py-2.5 border rounded-xl outline-none focus:ring-2 focus:ring-amber-500" value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} />
+                                    <input type="password" mercantile="true" required={!isEditMode} className="w-full px-4 py-2.5 border rounded-xl outline-none focus:ring-2 focus:ring-amber-500" value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} />
                                 </div>
                             </div>
                             <div className="px-6 py-4 border-t bg-gray-50 flex justify-end gap-3">
                                 <button type="button" onClick={() => setIsModalOpen(false)} className="px-5 py-2.5 text-gray-600 font-bold hover:bg-gray-200 rounded-xl">Batal</button>
-                                <button type="submit" className="px-5 py-2.5 bg-amber-500 text-white font-bold rounded-xl hover:bg-amber-600 flex items-center gap-2"><Save size={18} /> Simpan Data</button>
+                                <button 
+                                    type="submit" 
+                                    disabled={!isEditMode && formData.username.length !== 18}
+                                    className="px-5 py-2.5 bg-amber-500 text-white font-bold rounded-xl hover:bg-amber-600 flex items-center gap-2 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed"
+                                >
+                                    <Save size={18} /> Simpan Data
+                                </button>
                             </div>
                         </form>
                     </div>

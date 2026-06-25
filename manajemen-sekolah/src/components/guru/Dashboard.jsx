@@ -10,23 +10,36 @@ const TeacherDashboard = () => {
     const [isLoading, setIsLoading] = useState(true);
 
     const fetchMyClasses = async () => {
+        const token = localStorage.getItem('token');
+        
+        // Pengaman: Jangan tembak API jika token belum siap atau user bukan guru
+        if (!token || authUser?.role !== 'guru') {
+            setIsLoading(false);
+            return;
+        }
+
         setIsLoading(true);
         try {
-            const token = localStorage.getItem('token');
             const res = await axios.get('http://localhost:5000/api/guru/my-classes', {
                 headers: { Authorization: `Bearer ${token}` }
             });
             setMyClasses(res.data);
         } catch (error) {
-            console.error("Gagal memuat kelas:", error);
+            console.error("❌ Dashboard gagal memuat kelas:", error.response?.data || error.message);
+            if (error.response?.status === 401) {
+                localStorage.removeItem('token');
+            }
         } finally {
             setIsLoading(false);
         }
     };
 
+    // Memicu penarikan data secara aman begitu session authUser terdeteksi aktif
     useEffect(() => {
-        fetchMyClasses();
-    }, []);
+        if (authUser) {
+            fetchMyClasses();
+        }
+    }, [authUser]);
 
     return (
         <div className="max-w-[90rem] mx-auto p-6 mt-4 space-y-8 animate-fade-in-up">
@@ -35,23 +48,23 @@ const TeacherDashboard = () => {
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
                     <h1 className="text-3xl font-black text-gray-900 tracking-tight">Dashboard Guru</h1>
-                    <p className="text-gray-500 font-medium">Selamat datang kembali, {authUser?.name}.</p>
+                    <p className="text-gray-500 font-medium">Selamat datang kembali, {authUser?.name || 'Tenaga Pendidik'}.</p>
                 </div>
                 <div className="flex gap-3">
-                    <button onClick={fetchMyClasses} className="p-2.5 bg-white border border-gray-200 rounded-xl text-gray-500 hover:text-blue-600 transition-all shadow-sm">
+                    <button onClick={fetchMyClasses} className="p-2.5 bg-white border border-gray-200 rounded-xl text-gray-500 hover:text-blue-600 transition-all shadow-sm" title="Refresh Data">
                         <RefreshCw size={20} className={isLoading ? "animate-spin" : ""} />
                     </button>
                 </div>
             </div>
 
-            {/* --- BAGIAN 2: STATISTIK RINGKAS (3 KARTU KECIL) --- */}
+            {/* --- BAGIAN 2: STATISTIK RINGKAS --- */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-5">
                     <div className="bg-blue-50 p-3 rounded-xl text-blue-600">
                         <Users size={28} />
                     </div>
                     <div>
-                        <p className="text-sm text-gray-400 font-bold uppercase tracking-wider">Total Kelas</p>
+                        <p className="text-sm text-gray-400 font-bold uppercase tracking-wider">Total Kelas mengajar</p>
                         <p className="text-2xl font-black text-gray-900">{myClasses.length}</p>
                     </div>
                 </div>
@@ -109,20 +122,20 @@ const TeacherDashboard = () => {
                                 </tr>
                             ) : (
                                 myClasses.map((kelas, index) => (
-                                    <tr key={kelas.id_kelas} className="hover:bg-blue-50/30 transition-colors">
+                                    <tr key={kelas.id_kelas || kelas.id} className="hover:bg-blue-50/30 transition-colors">
                                         <td className="px-8 py-5 text-gray-400 font-medium">{index + 1}</td>
-                                        <td className="px-8 py-5 font-bold text-gray-900">{kelas.nama_kelas}</td>
+                                        <td className="px-8 py-5 font-bold text-gray-900">Kelas {kelas.nama_kelas}</td>
                                         <td className="px-8 py-5 text-gray-500 text-sm">Ganjil 2023/2024</td>
                                         <td className="px-8 py-5">
                                             <div className="flex justify-end gap-3">
                                                 <Link 
-                                                    to={`/guru/siswa/${kelas.id_kelas}`} 
+                                                    to={`/guru/siswa/${kelas.id_kelas || kelas.id}`} 
                                                     className="px-4 py-2 bg-white border border-gray-200 text-gray-600 rounded-xl text-sm font-bold hover:bg-gray-50 hover:text-blue-600 transition-all flex items-center gap-2"
                                                 >
                                                     <Users size={16} /> Siswa
                                                 </Link>
                                                 <Link 
-                                                    to={`/guru/input-nilai/${kelas.id_kelas}`} 
+                                                    to={`/guru/input-nilai/${kelas.id_kelas || kelas.id}`} 
                                                     className="px-4 py-2 bg-[#03045E] text-white rounded-xl text-sm font-bold hover:bg-blue-800 transition-all shadow-md shadow-blue-100 flex items-center gap-2"
                                                 >
                                                     <FileEdit size={16} /> Nilai

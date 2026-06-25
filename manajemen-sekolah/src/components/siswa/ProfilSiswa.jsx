@@ -1,27 +1,44 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
 import useStore from '../../store/useStore';
 import { User, Lock, Phone, MapPin, Camera, Save, Trash2, Shield } from 'lucide-react';
 
 const ProfilSiswa = () => {
-    // Ambil data siswa saat ini
+    // Ambil data siswa saat ini dari global store Zustand
     const authUser = useStore((state) => state.authUser);
+    const setAuthUser = useStore((state) => state.setAuthUser);
 
-    // State untuk form (Isi otomatis dengan data yang sudah ada agar tidak hilang saat di-save)
+    // State untuk form input
     const [formData, setFormData] = useState({
         name: authUser?.name || "",
         username: authUser?.username || "",
         no_wa: authUser?.no_wa || "",
-        jenis_kelamin: authUser?.jenis_kelamin || "",
+        jenis_kelamin: authUser?.jenis_kelamin || "Laki-laki",
         tanggal_lahir: authUser?.tanggal_lahir || "",
         alamat: authUser?.alamat || "",
-        password: "", // Dikosongkan, hanya diisi jika ingin ganti password
+        password: "", 
     });
 
     const [fotoPreview, setFotoPreview] = useState(authUser?.foto || null);
     const [isLoading, setIsLoading] = useState(false);
     const [message, setMessage] = useState({ type: '', text: '' });
     const fileInputRef = useRef(null);
+
+    // --- SINKRONISASI DATA MANDIRI (ANTI KOSONG SAAT REFRESH) ---
+    useEffect(() => {
+        if (authUser) {
+            setFormData({
+                name: authUser.name || "",
+                username: authUser.username || "",
+                no_wa: authUser.no_wa || "",
+                jenis_kelamin: authUser.jenis_kelamin || "Laki-laki",
+                tanggal_lahir: authUser.tanggal_lahir ? authUser.tanggal_lahir.split('T')[0] : "",
+                alamat: authUser.alamat || "",
+                password: "",
+            });
+            setFotoPreview(authUser.foto || null);
+        }
+    }, [authUser]);
 
     // Fungsi handle ketikan pada input
     const handleChange = (e) => {
@@ -50,7 +67,7 @@ const ProfilSiswa = () => {
         if (fileInputRef.current) fileInputRef.current.value = "";
     };
 
-    // Fungsi Simpan Perubahan
+    // --- FUNGSI SIMPAN PERUBAHAN - FIX 404 BYPASS ID ---
     const handleSave = async (e) => {
         e.preventDefault();
         setIsLoading(true);
@@ -58,21 +75,56 @@ const ProfilSiswa = () => {
 
         try {
             const token = localStorage.getItem('token');
-            const dataToUpdate = {
-                ...formData,
-                foto: fotoPreview,
+            if (!token) {
+                setMessage({ type: 'error', text: 'Sesi Anda telah berakhir. Silakan login kembali.' });
+                window.location.replace("/login");
+                return;
+            }
+
+            // Gunakan ID formalitas angka 1, karena backend Express kita sekarang 
+            // sudah pintar mengambil ID murni asli dari enkripsi Token JWT login.
+            const currentUserId = authUser?.id || 1; 
+
+            // Bangun Payload Data Profil yang Valid
+            const payloadToSend = {
+                name: formData.name,
+                no_wa: formData.no_wa || null,
+                jenis_kelamin: formData.jenis_kelamin,
+                alamat: formData.alamat || null,
+                foto: fotoPreview // Base64 string / string kosong jika dihapus
             };
 
-            await axios.put(`http://localhost:5000/api/users/profile/${authUser.id}`, dataToUpdate, {
-                headers: { Authorization: `Bearer ${token}` }
+            // Hanya kirim field username jika diubah untuk menghindari bentrok validasi unik
+            if (formData.username.trim() !== authUser?.username) {
+                payloadToSend.username = formData.username.trim();
+            }
+
+            // Hanya sertakan password jika diisi oleh siswa
+            if (formData.password) {
+                payloadToSend.password = formData.password;
+            }
+
+            console.log("🚀 Mengirim pembaruan profil siswa ke server...");
+
+            await axios.put(`http://localhost:5000/api/users/profile/${currentUserId}`, payloadToSend, {
+                headers: { 
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                }
             });
 
-            setMessage({ type: 'success', text: 'Profil berhasil diperbarui! Silakan relogin jika foto tidak berubah di menu atas.' });
+            // Sinkronisasi data ke state RAM global agar header atas langsung berubah tanpa re-login
+            const updatedUserForState = { ...authUser, ...payloadToSend };
+            delete updatedUserForState.password; 
+            setAuthUser(updatedUserForState);
 
-            // Kosongkan password setelah berhasil
+            setMessage({ type: 'success', text: 'Profil Anda berhasil diperbarui!' });
+            
+            // Kosongkan kembali field password input
             setFormData(prev => ({ ...prev, password: "" }));
 
         } catch (error) {
+            console.error("❌ Detail Error Lengkap di Frontend:", error);
             const pesanError = error.response?.data?.message || "Terjadi kesalahan saat menyimpan data.";
             setMessage({ type: 'error', text: pesanError });
         } finally {
@@ -85,8 +137,8 @@ const ProfilSiswa = () => {
 
             <div className="mb-8">
                 <h1 className="text-3xl font-extrabold text-gray-900 flex items-center gap-3">
-                    <User size={32} className="text-yellow-500" />
-                    Pengaturan Profil
+                    <User size={32} className="text-blue-600" />
+                    Pengaturan Profil Siswa
                 </h1>
                 <p className="text-gray-500 mt-1">Kelola informasi pribadi dan keamanan akunmu.</p>
             </div>
@@ -94,7 +146,7 @@ const ProfilSiswa = () => {
             {/* Pesan Notifikasi */}
             {message.text && (
                 <div className={`p-4 mb-6 rounded-2xl flex items-start gap-3 border ${message.type === 'success' ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'}`}>
-                    {message.type === 'success' ? <Shield size={20} className="mt-0.5 text-green-600" /> : <Shield size={20} className="mt-0.5 text-red-600" />}
+                    <Shield size={20} className="mt-0.5" />
                     <p className="font-medium text-sm">{message.text}</p>
                 </div>
             )}
@@ -110,9 +162,9 @@ const ProfilSiswa = () => {
                                 {fotoPreview ? (
                                     <img src={fotoPreview} alt="Preview" className="w-full h-full object-cover" />
                                 ) : (
-                                    <span className="text-5xl font-black text-gray-300 uppercase">
-                                        {authUser?.name?.substring(0, 2)}
-                                    </span>
+                                    <div className="w-full h-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-5xl uppercase">
+                                        {authUser?.name?.substring(0, 2) || "SI"}
+                                    </div>
                                 )}
 
                                 {/* Overlay Ganti Foto saat Hover */}
@@ -134,35 +186,42 @@ const ProfilSiswa = () => {
                                 )}
                             </div>
                             <p className="text-xs text-gray-400 text-center mt-4 px-4 leading-relaxed">
-                                Format: JPG, PNG. Maksimal 2MB. Gunakan foto yang sopan dan berseragam.
+                                Format: JPG, PNG. Maksimal 2MB. Gunakan foto resmi sekolah yang sopan.
                             </p>
                         </div>
 
                         {/* --- KOLOM KANAN: FORM DATA --- */}
                         <div className="md:w-2/3 space-y-6">
 
-                            {/* Grup Read-Only (Hanya Info) */}
+                            {/* Grup Read-Only (Hanya Info Akademik) */}
                             <div className="bg-gray-50 p-5 rounded-2xl border border-gray-100 mb-6">
                                 <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wide mb-4">Informasi Akademik</h3>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
                                         <label className="block text-xs font-semibold text-gray-400 mb-1">Nama Lengkap</label>
-                                        <p className="font-bold text-gray-800">{authUser?.name}</p>
+                                        <p className="font-bold text-gray-800">{authUser?.name || "Nama Siswa"}</p>
                                     </div>
                                     <div>
-                                        {/* Cari bagian ini di ProfilSiswa.jsx */}
-                                        <div>
-                                            <label className="block text-xs font-semibold text-gray-400 mb-1">NISN</label>
-                                            <p className="font-bold text-gray-800">{authUser?.nisn || "Data Tidak Ditemukan"}</p>
-                                        </div>
+                                        <label className="block text-xs font-semibold text-gray-400 mb-1">NISN</label>
+                                        <p className="font-bold text-gray-800">{authUser?.nisn || "Data Tidak Ditemukan"}</p>
                                     </div>
                                 </div>
                                 <p className="text-xs text-yellow-600 mt-4 bg-yellow-50 p-2 rounded-lg inline-block border border-yellow-100">
-                                    *Hubungi Admin sekolah jika ada kesalahan pada data akademik.
+                                    *Hubungi Tata Usaha jika ada kesalahan pada penulisan Nama atau NISN.
                                 </p>
                             </div>
 
-                            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wide border-b border-gray-100 pb-2">Informasi Pribadi</h3>
+                            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wide border-b border-gray-100 pb-2">Informasi Kontak & Alamat</h3>
+
+                            {/* Username Login */}
+                            <div>
+                                <label className="block text-sm font-semibold text-gray-700 mb-2">Username Akun</label>
+                                <input
+                                    type="text" name="username" value={formData.username} onChange={handleChange}
+                                    className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl outline-none font-mono text-blue-700 font-bold"
+                                    required
+                                />
+                            </div>
 
                             {/* No WA */}
                             <div>
@@ -181,7 +240,7 @@ const ProfilSiswa = () => {
 
                             {/* Alamat */}
                             <div>
-                                <label className="block text-sm font-semibold text-gray-700 mb-2">Alamat Lengkap</label>
+                                <label className="block text-sm font-semibold text-gray-700 mb-2">Alamat Rumah Lengkap</label>
                                 <div className="relative">
                                     <div className="absolute top-3.5 left-4 pointer-events-none">
                                         <MapPin size={18} className="text-gray-400" />
@@ -189,7 +248,7 @@ const ProfilSiswa = () => {
                                     <textarea
                                         name="alamat" rows="3" value={formData.alamat} onChange={handleChange}
                                         className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all outline-none text-sm font-medium text-gray-700 resize-none"
-                                        placeholder="Masukkan alamat tempat tinggal..."
+                                        placeholder="Masukkan alamat rumah domisili saat ini..."
                                     ></textarea>
                                 </div>
                             </div>
@@ -206,7 +265,7 @@ const ProfilSiswa = () => {
                                     <input
                                         type="password" name="password" value={formData.password} onChange={handleChange}
                                         className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all outline-none text-sm font-medium text-gray-700"
-                                        placeholder="Biarkan kosong jika tidak ingin mengubah password"
+                                        placeholder="Biarkan kosong jika tidak ingin merubah password lama"
                                     />
                                 </div>
                             </div>
@@ -218,7 +277,7 @@ const ProfilSiswa = () => {
                     <div className="mt-10 pt-6 border-t border-gray-100 flex justify-end">
                         <button
                             type="submit" disabled={isLoading}
-                            className={`flex items-center gap-2 px-8 py-3 rounded-xl font-bold text-white shadow-lg transition-all ${isLoading ? 'bg-blue-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 hover:-translate-y-0.5 hover:shadow-blue-200'}`}
+                            className={`flex items-center gap-2 px-8 py-3 rounded-xl font-bold text-white shadow-lg transition-all ${isLoading ? 'bg-blue-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 hover:-translate-y-0.5'}`}
                         >
                             {isLoading ? 'Menyimpan...' : <><Save size={20} /> Simpan Perubahan</>}
                         </button>
