@@ -1,0 +1,38 @@
+name: Node.js CI - SIAKAD
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-sekolah # ✅ Wajib: Masuk ke folder backend
+    
+    strategy:
+      matrix:
+        node-version: [18.x] # Cukup 18.x untuk menghindari masalah versi
+
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Use Node.js ${{ matrix.node-version }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ matrix.node-version }}
+        cache: 'npm'
+        cache-dependency-path: backend-sekolah/package-lock.json # ✅ Wajib: Arahkan cache ke folder backend
+
+    - run: npm install # Menggunakan install agar lebih kompatibel daripada npm ci
+    
+    - run: npm run test -- --coverage --forceExit
+      env:
+        NODE_ENV: test
+        # Pastikan Anda menambahkan Secrets di GitHub Settings untuk variabel DB ini
+        DB_HOST: ${{ secrets.DB_HOST }}
+        DB_USER: ${{ secrets.DB_USER }}
+        DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
